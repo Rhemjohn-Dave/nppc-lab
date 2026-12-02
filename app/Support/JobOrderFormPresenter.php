@@ -91,8 +91,10 @@ class JobOrderFormPresenter
             'total_cost' => $jobOrder->total_cost,
             'discount_amount' => $jobOrder->discount_amount,
             'discount_percent' => $jobOrder->discount_percent,
+            'pickup_charge' => $jobOrder->pickup_charge,
             'subtotal' => number_format(
-                (float) $jobOrder->analyses->sum(fn ($line) => (float) $line->total_cost),
+                (float) $jobOrder->analyses->sum(fn ($line) => (float) $line->total_cost)
+                    + max(0, (float) $jobOrder->pickup_charge),
                 2,
                 '.',
                 '',

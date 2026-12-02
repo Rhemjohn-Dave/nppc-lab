@@ -568,6 +568,7 @@ class JobOrderService
         array $lines,
         User $actor,
         float|int|string|null $discountPercent = null,
+        ?bool $pickupCharge = null,
     ): array {
         if ($jobOrder->is_laboratory_services) {
             $jobOrder->loadMissing('analyses');
@@ -583,6 +584,9 @@ class JobOrderService
         $resolvedPercent = $discountPercent !== null
             ? max(0, min(100, (float) $discountPercent))
             : max(0, min(100, (float) $jobOrder->discount_percent));
+        $resolvedPickupCharge = $pickupCharge !== null
+            ? ($pickupCharge ? JobOrder::PICKUP_CHARGE_AMOUNT : 0.0)
+            : max(0, (float) $jobOrder->pickup_charge);
 
         $jobOrder = DB::transaction(function () use (
             $jobOrder,
@@ -590,6 +594,7 @@ class JobOrderService
             $previousStatus,
             $actor,
             $resolvedPercent,
+            $resolvedPickupCharge,
             &$queuedForApproval,
         ) {
             foreach ($lines as $line) {
@@ -614,6 +619,7 @@ class JobOrderService
 
             $attributes = [
                 'discount_percent' => $resolvedPercent,
+                'pickup_charge' => $resolvedPickupCharge,
             ];
 
             // Stamp sample-received time when Receiving first handles costing (not at send-to-analysts).

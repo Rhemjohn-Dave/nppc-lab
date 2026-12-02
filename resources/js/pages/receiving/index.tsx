@@ -36,6 +36,7 @@ type Order = {
     can_print_rfa?: boolean;
     can_receive?: boolean;
     total_cost: string | number;
+    pickup_charge?: string | number;
     analyses_count: number;
     samples_count: number;
     samples_named_count?: number;
@@ -531,6 +532,12 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                                         </span>
                                         <span className="font-semibold text-slate-900">
                                             {money(order.total_cost)}
+                                            {Number(order.pickup_charge ?? 0) >
+                                            0 ? (
+                                                <span className="ml-1.5 text-[10px] font-medium text-nppc-700">
+                                                    +₱500 pickup
+                                                </span>
+                                            ) : null}
                                         </span>
                                         <span className="text-slate-500">
                                             {order.created_at ?? '—'}
@@ -657,7 +664,17 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                                                     </div>
                                                 </td>
                                                 <td className="px-4 py-4 text-right align-top text-xs font-bold whitespace-nowrap text-slate-900 tabular-nums">
-                                                    {money(order.total_cost)}
+                                                    <div>
+                                                        {money(order.total_cost)}
+                                                    </div>
+                                                    {Number(
+                                                        order.pickup_charge ??
+                                                            0,
+                                                    ) > 0 ? (
+                                                        <div className="mt-0.5 text-[10px] font-medium text-nppc-700">
+                                                            +₱500 pickup
+                                                        </div>
+                                                    ) : null}
                                                 </td>
                                                 <td className="px-4 py-4 align-top whitespace-nowrap text-slate-500">
                                                     {order.created_at ?? '—'}

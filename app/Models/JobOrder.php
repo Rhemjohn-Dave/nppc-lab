@@ -63,6 +63,8 @@ use Illuminate\Support\Carbon;
  */
 class JobOrder extends Model
 {
+    public const PICKUP_CHARGE_AMOUNT = 500.00;
+
     protected $fillable = [
         'reference_no',
         'customer_name',
@@ -94,6 +96,7 @@ class JobOrder extends Model
         'total_cost',
         'discount_amount',
         'discount_percent',
+        'pickup_charge',
         'received_by',
         'received_at',
         'jo_approved_by',
@@ -114,6 +117,7 @@ class JobOrder extends Model
             'total_cost' => 'decimal:2',
             'discount_amount' => 'decimal:2',
             'discount_percent' => 'decimal:2',
+            'pickup_charge' => 'decimal:2',
             'sampling_date' => 'date',
             'received_at' => 'datetime',
             'jo_approved_at' => 'datetime',
@@ -206,13 +210,14 @@ class JobOrder extends Model
             $lineNet += (float) $line->total_cost;
         }
         $lineDiscount = round(max(0, $lineGross - $lineNet), 2);
-        $subtotal = round($lineNet, 2);
+        $pickupCharge = max(0, (float) $this->pickup_charge);
+        $subtotal = round($lineNet + $pickupCharge, 2);
         $percent = max(0, min(100, (float) $this->discount_percent));
         $joDiscount = round($subtotal * ($percent / 100), 2);
 
         $this->update([
             'discount_amount' => round($lineDiscount + $joDiscount, 2),
-            'total_cost' => max(0, $subtotal - $joDiscount),
+            'total_cost' => max(0, round($subtotal - $joDiscount, 2)),
         ]);
     }
 

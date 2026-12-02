@@ -36,6 +36,7 @@ type Props = {
         needs_jo_approval?: boolean;
         discount_amount?: string | number | null;
         discount_percent?: string | number | null;
+        pickup_charge?: string | number | null;
         subtotal?: string | number | null;
         is_bulk?: boolean;
         is_laboratory_services?: boolean;
@@ -198,6 +199,7 @@ export default function ReceivingShow({
             discount_percent: Number(line.discount_percent ?? 0),
         })),
         discount_percent: Number(jobOrder.discount_percent ?? 0),
+        pickup_charge: Number(jobOrder.pickup_charge ?? 0) > 0,
     });
 
     const analysisSignature = jobOrder.analyses
@@ -216,10 +218,11 @@ export default function ReceivingShow({
                 discount_percent: Number(line.discount_percent ?? 0),
             })),
             discount_percent: Number(jobOrder.discount_percent ?? 0),
+            pickup_charge: Number(jobOrder.pickup_charge ?? 0) > 0,
         });
         // Keep pricing lines in sync after Receiving adds/removes analyses.
         // eslint-disable-next-line react-hooks/exhaustive-deps -- form identity is stable; signature tracks server lines
-    }, [analysisSignature, jobOrder.discount_percent]);
+    }, [analysisSignature, jobOrder.discount_percent, jobOrder.pickup_charge]);
 
     const linesById = useMemo(() => {
         const map = new Map<number, PricingLine>();
@@ -298,13 +301,15 @@ export default function ReceivingShow({
         [sampleGroups],
     );
 
+    const pickupChargeAmount = form.data.pickup_charge ? 500 : 0;
+
     const subtotal = useMemo(
         () =>
             form.data.lines.reduce(
                 (sum, line) => sum + lineAmount(line),
                 0,
-            ),
-        [form.data.lines],
+            ) + pickupChargeAmount,
+        [form.data.lines, pickupChargeAmount],
     );
 
     const { packagesSubtotal, individualsSubtotal } = useMemo(() => {
@@ -353,6 +358,7 @@ export default function ReceivingShow({
         JSON.stringify({
             lines: form.data.lines,
             discount_percent: Number(form.data.discount_percent || 0),
+            pickup_charge: Boolean(form.data.pickup_charge),
         }) !==
         JSON.stringify({
             lines: jobOrder.analyses.map((line) => ({
@@ -362,6 +368,7 @@ export default function ReceivingShow({
                 discount_percent: Number(line.discount_percent ?? 0),
             })),
             discount_percent: Number(jobOrder.discount_percent ?? 0),
+            pickup_charge: Number(jobOrder.pickup_charge ?? 0) > 0,
         });
 
     const contactLine =
@@ -731,6 +738,11 @@ export default function ReceivingShow({
                             estimatedTotal={estimatedTotal}
                             packagesSubtotal={packagesSubtotal}
                             individualsSubtotal={individualsSubtotal}
+                            pickupCharge={form.data.pickup_charge}
+                            pickupChargeAmount={pickupChargeAmount}
+                            onPickupChargeChange={(checked) =>
+                                form.setData('pickup_charge', checked)
+                            }
                             subtotal={subtotal}
                             discountPercent={discountPercent}
                             discountAmount={discountAmount}

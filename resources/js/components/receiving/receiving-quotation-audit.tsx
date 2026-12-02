@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ArrowRight } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
@@ -14,6 +15,9 @@ type Props = {
     estimatedTotal: number;
     packagesSubtotal: number;
     individualsSubtotal: number;
+    pickupCharge: boolean;
+    pickupChargeAmount: number;
+    onPickupChargeChange: (checked: boolean) => void;
     subtotal: number;
     discountPercent: number;
     discountAmount: number;
@@ -32,6 +36,9 @@ export default function ReceivingQuotationAudit({
     estimatedTotal,
     packagesSubtotal,
     individualsSubtotal,
+    pickupCharge,
+    pickupChargeAmount,
+    onPickupChargeChange,
     subtotal,
     discountPercent,
     discountAmount,
@@ -116,6 +123,14 @@ export default function ReceivingQuotationAudit({
                                 </p>
                             </>
                         ) : null}
+                        {pickupChargeAmount > 0 ? (
+                            <p className="flex justify-between gap-3">
+                                <span>Pickup charge</span>
+                                <span className="tabular-nums text-slate-700">
+                                    {money(pickupChargeAmount)}
+                                </span>
+                            </p>
+                        ) : null}
                         <p className="flex justify-between gap-3">
                             <span>Subtotal</span>
                             <span className="tabular-nums text-slate-700">
@@ -137,6 +152,24 @@ export default function ReceivingQuotationAudit({
                 </div>
 
                 <div className="space-y-2.5 px-4 py-3">
+                    <label
+                        htmlFor="pickup_charge"
+                        className="flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-xs text-slate-700 hover:bg-slate-50"
+                    >
+                        <span className="flex items-center gap-2 font-medium text-slate-800">
+                            <Checkbox
+                                id="pickup_charge"
+                                checked={pickupCharge}
+                                onCheckedChange={(checked) =>
+                                    onPickupChargeChange(checked === true)
+                                }
+                            />
+                            Add pickup charge
+                        </span>
+                        <span className="font-semibold tabular-nums text-nppc-900">
+                            +{money(500)}
+                        </span>
+                    </label>
                     <div>
                         <label
                             htmlFor="discount_percent"

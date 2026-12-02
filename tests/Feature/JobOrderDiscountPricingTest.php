@@ -273,4 +273,63 @@ class JobOrderDiscountPricingTest extends TestCase
         $link = $job->packageLinks()->firstOrFail();
         $this->assertSame('15.00', number_format((float) $link->discount_percent, 2));
     }
+
+    public function test_pickup_charge_is_added_before_discount_and_exposed_in_receiving_queue(): void
+    {
+        $this->seed();
+
+        $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
+        $type = AnalysisType::query()->where('code', 'WW-08')->firstOrFail();
+
+        $job = $this->createJob('Pickup Customer', [
+            ['description' => 'Wastewater', 'matrix' => 'Liquid', 'classification' => 'Wastewater'],
+        ], [$type->id]);
+
+        $line = $job->analyses()->firstOrFail();
+
+        // Enable pickup charge (+500) with 10% JO discount: (1000 + 500) * 0.9 = 1350.00
+        $this->actingAs($receiving)
+            ->patch("/receiving/{$job->id}/pricing", [
+                'lines' => [
+                    ['id' => $line->id, 'unit_price' => 1000, 'quantity' => 1],
+                ],
+                'discount_percent' => 10,
+                'pickup_charge' => true,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $job->refresh();
+        $this->assertSame('500.00', number_format((float) $job->pickup_charge, 2));
+        $this->assertSame('150.00', number_format((float) $job->discount_amount, 2));
+        $this->assertSame('1350.00', number_format((float) $job->total_cost, 2, '.', ''));
+
+        // Receiving queue exposes pickup_charge and updated total_cost
+        $this->actingAs($receiving)
+            ->get('/receiving')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('receiving/index')
+                ->where('orders.data.0.id', $job->id)
+                ->where('orders.data.0.pickup_charge', 500)
+                ->where('orders.data.0.total_cost', '1350.00')
+            );
+
+        // Disable pickup charge: 1000 * 0.9 = 900.00
+        $this->actingAs($receiving)
+            ->patch("/receiving/{$job->id}/pricing", [
+                'lines' => [
+                    ['id' => $line->id, 'unit_price' => 1000, 'quantity' => 1],
+                ],
+                'discount_percent' => 10,
+                'pickup_charge' => false,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $job->refresh();
+        $this->assertSame('0.00', number_format((float) $job->pickup_charge, 2));
+        $this->assertSame('100.00', number_format((float) $job->discount_amount, 2));
+        $this->assertSame('900.00', number_format((float) $job->total_cost, 2));
+    }
 }

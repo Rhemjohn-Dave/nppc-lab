@@ -165,6 +165,7 @@ class ReceivingController extends Controller
                     'can_print_rfa' => $order->status->canPrintRfa(),
                     'can_receive' => $order->status->canReceiveSamples(),
                     'total_cost' => $order->total_cost,
+                    'pickup_charge' => (float) $order->pickup_charge,
                     'analyses_count' => $order->analyses_count,
                     'samples_count' => $samplesCount,
                     'samples_named_count' => $namedCount,
@@ -392,6 +393,7 @@ class ReceivingController extends Controller
             'lines.*.quantity' => ['nullable', 'integer', 'min:1'],
             'lines.*.discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
             'discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'pickup_charge' => ['sometimes', 'boolean'],
         ]);
 
         $result = $this->jobOrders->updatePricing(
@@ -399,6 +401,7 @@ class ReceivingController extends Controller
             $data['lines'],
             $request->user(),
             $data['discount_percent'] ?? null,
+            array_key_exists('pickup_charge', $data) ? (bool) $data['pickup_charge'] : null,
         );
 
         $message = match ($result['outcome']) {
@@ -422,6 +425,7 @@ class ReceivingController extends Controller
             'services.*.unit_price' => ['nullable', 'numeric', 'min:0'],
             'save_pricing' => ['sometimes', 'boolean'],
             'discount_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'pickup_charge' => ['sometimes', 'boolean'],
         ]);
 
         $jobOrder = $this->jobOrders->syncLaboratoryServices($jobOrder, $data['services']);
@@ -439,6 +443,7 @@ class ReceivingController extends Controller
                 $lines,
                 $request->user(),
                 $data['discount_percent'] ?? null,
+                array_key_exists('pickup_charge', $data) ? (bool) $data['pickup_charge'] : null,
             );
 
             $message = match ($result['outcome']) {
