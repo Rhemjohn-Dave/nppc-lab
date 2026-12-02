@@ -200,16 +200,16 @@ export function AppSidebar({ collapsible = 'icon' }: AppSidebarProps) {
     return (
         <Sidebar
             collapsible={collapsible}
-            variant="inset"
-            className="z-20 border-r border-slate-200 bg-white"
+            variant="sidebar"
+            className="z-20 border-r border-white/10 bg-[#142B73] text-white"
         >
-            <SidebarHeader className="border-b border-slate-100 px-2 py-2 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:py-2.5">
+            <SidebarHeader className="border-b border-white/10 px-2 py-2 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0 group-data-[collapsible=icon]:py-2.5">
                 <SidebarMenu className="group-data-[collapsible=icon]:items-center">
                     <SidebarMenuItem className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
                         <SidebarMenuButton
                             size="lg"
                             asChild
-                            className="h-auto rounded-lg hover:bg-slate-50 data-[slot=sidebar-menu-button]:p-2 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
+                            className="h-auto rounded-lg hover:bg-white/10 data-[slot=sidebar-menu-button]:p-2 group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
                         >
                             <Link href="/dashboard" prefetch>
                                 <AppLogo />
@@ -228,7 +228,7 @@ export function AppSidebar({ collapsible = 'icon' }: AppSidebarProps) {
                 />
             </SidebarContent>
 
-            <SidebarFooter className="border-t border-slate-200 bg-slate-50/50 p-3">
+            <SidebarFooter className="border-t border-white/10 bg-[#0F225C]/60 p-3 text-white group-data-[collapsible=icon]:px-0">
                 <NavUser />
             </SidebarFooter>
         </Sidebar>

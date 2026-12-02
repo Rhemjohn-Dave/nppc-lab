@@ -21,7 +21,7 @@ import { cn, toUrl } from '@/lib/utils';
 import type { NavItem } from '@/types';
 
 const navButtonClass =
-    'h-9 gap-2.5 rounded-md px-2.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 data-[active=true]:bg-nppc-50/80 data-[active=true]:font-semibold data-[active=true]:text-nppc-900 data-[active=true]:shadow-[inset_0_0_0_1px_rgba(26,54,148,0.2)] [&>svg]:size-4 [&>svg]:text-slate-400 data-[active=true]:[&>svg]:text-nppc-700';
+    'h-9 gap-2.5 rounded-md px-2.5 text-xs font-medium text-blue-100/85 transition-colors hover:bg-white/10 hover:text-white data-[active=true]:bg-white/15 data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)] [&>svg]:size-4 [&>svg]:text-blue-200/75 data-[active=true]:[&>svg]:text-white group-data-[collapsible=icon]:mx-auto group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-0! group-data-[collapsible=icon]:px-0! group-data-[collapsible=icon]:[&>svg]:size-5!';
 
 function itemPath(item: NavItem): string {
     return toUrl(item.href);
@@ -66,7 +66,7 @@ function NavLeaf({
     isActive: boolean;
 }) {
     return (
-        <SidebarMenuItem>
+        <SidebarMenuItem className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
             <SidebarMenuButton
                 asChild
                 isActive={isActive}
@@ -75,10 +75,12 @@ function NavLeaf({
             >
                 <Link href={item.href} prefetch>
                     {item.icon && <item.icon />}
-                    <span className="flex-1 truncate">{item.title}</span>
+                    <span className="flex-1 truncate group-data-[collapsible=icon]:hidden">
+                        {item.title}
+                    </span>
                     {isActive ? (
                         <span
-                            className="size-1.5 shrink-0 rounded-full bg-nppc-900 group-data-[collapsible=icon]:hidden"
+                            className="size-1.5 shrink-0 rounded-full bg-white group-data-[collapsible=icon]:hidden"
                             aria-hidden="true"
                         />
                     ) : null}
@@ -118,7 +120,7 @@ function NavBranch({
             className="group/collapsible"
             asChild
         >
-            <SidebarMenuItem>
+            <SidebarMenuItem className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
                 <CollapsibleTrigger asChild>
                     <SidebarMenuButton
                         tooltip={{ children: item.title }}
@@ -127,21 +129,23 @@ function NavBranch({
                             navButtonClass,
                             (open || childActive) &&
                                 !parentActive &&
-                                'font-semibold text-nppc-900 [&>svg]:text-nppc-700',
+                                'font-semibold text-white [&>svg]:text-white',
                         )}
                     >
                         {item.icon && <item.icon />}
-                        <span className="flex-1 truncate">{item.title}</span>
+                        <span className="flex-1 truncate group-data-[collapsible=icon]:hidden">
+                            {item.title}
+                        </span>
                         <ChevronRight
                             className={cn(
-                                'ml-auto size-3.5 shrink-0 text-slate-400 transition-transform',
+                                'ml-auto size-3.5 shrink-0 text-blue-200/70 transition-transform group-data-[collapsible=icon]:hidden',
                                 open && 'rotate-90',
                             )}
                         />
                     </SidebarMenuButton>
                 </CollapsibleTrigger>
                 <CollapsibleContent>
-                    <SidebarMenuSub className="mx-0 ml-3.5 border-l border-slate-200 px-0 pl-2.5">
+                    <SidebarMenuSub className="mx-0 ml-3.5 border-l border-white/15 px-0 pl-2.5 group-data-[collapsible=icon]:hidden">
                         {children.map((child) => {
                             const active = childIsActive(
                                 currentPath,
@@ -155,7 +159,7 @@ function NavBranch({
                                         asChild
                                         isActive={active}
                                         size="sm"
-                                        className="h-8 gap-2 rounded-md px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 data-[active=true]:bg-nppc-50 data-[active=true]:font-semibold data-[active=true]:text-nppc-900 data-[active=true]:shadow-[inset_0_0_0_1px_rgba(26,54,148,0.2)] [&>svg]:size-3.5 [&>svg]:text-slate-400 data-[active=true]:[&>svg]:text-nppc-700"
+                                        className="h-8 gap-2 rounded-md px-2.5 text-xs font-medium text-blue-100/80 hover:bg-white/10 hover:text-white data-[active=true]:bg-white/15 data-[active=true]:font-semibold data-[active=true]:text-white data-[active=true]:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)] [&>svg]:size-3.5 [&>svg]:text-blue-200/70 data-[active=true]:[&>svg]:text-white"
                                     >
                                         <Link href={child.href} prefetch>
                                             {child.icon && <child.icon />}
@@ -194,11 +198,11 @@ export function NavMain({
     }
 
     return (
-        <SidebarGroup className="px-3 py-0">
-            <SidebarGroupLabel className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-slate-400 uppercase">
+        <SidebarGroup className="px-3 py-0 group-data-[collapsible=icon]:px-0">
+            <SidebarGroupLabel className="mb-1.5 px-2 text-[10px] font-semibold tracking-wider text-blue-200/65 uppercase">
                 {label}
             </SidebarGroupLabel>
-            <SidebarMenu className="gap-0.5">
+            <SidebarMenu className="gap-0.5 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:gap-1.5">
                 {items.map((item) =>
                     item.children && item.children.length > 0 ? (
                         <NavBranch

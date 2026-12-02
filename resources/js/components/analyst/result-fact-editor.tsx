@@ -93,15 +93,15 @@ export default function ResultFactEditor({
         return (
             <div className="flex min-w-0 items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <span className="block text-[10px] text-slate-400">
+                    <span className="block text-[11px] font-semibold text-slate-500">
                         {fact.label}
                     </span>
                     {shown ? (
-                        <p className="break-words text-[11px] leading-snug font-medium text-slate-800">
+                        <p className="mt-0.5 break-words text-[13px] leading-snug font-semibold text-slate-900">
                             {shown}
                         </p>
                     ) : (
-                        <p className="text-[11px] leading-snug text-slate-400">
+                        <p className="mt-0.5 text-xs leading-snug italic text-slate-400">
                             Not set
                         </p>
                     )}
@@ -132,8 +132,10 @@ export default function ResultFactEditor({
     }
 
     return (
-        <div className="space-y-1.5">
-            <span className="block text-[10px] text-slate-400">{fact.label}</span>
+        <div className="space-y-2">
+            <span className="block text-[11px] font-semibold text-slate-600">
+                {fact.label}
+            </span>
             {fact.type === 'time' ? (
                 <Input
                     type="time"
@@ -152,9 +154,10 @@ export default function ResultFactEditor({
                     }}
                 />
             ) : fact.type === 'datetime' ? (
-                <div className="flex gap-1.5">
+                <div className="grid grid-cols-1 gap-1.5">
                     <Input
                         type="date"
+                        className="h-8 w-full text-xs"
                         value={form.data.value}
                         aria-label={`${fact.label} date`}
                         disabled={form.processing}
@@ -164,6 +167,7 @@ export default function ResultFactEditor({
                     />
                     <Input
                         type="time"
+                        className="h-8 w-full text-xs"
                         value={form.data.time}
                         aria-label={`${fact.label} time`}
                         disabled={form.processing}

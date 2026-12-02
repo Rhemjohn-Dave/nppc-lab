@@ -2,21 +2,21 @@ import ReportDateEditor from '@/components/analyst/report-date-editor';
 import ResultFactEditor from '@/components/analyst/result-fact-editor';
 import SampleDescriptionEditor from '@/components/analyst/sample-description-editor';
 import type { AnalystTask, SampleSummary } from '@/components/analyst/types';
-import { hasEncodedResult } from '@/components/analyst/types';
 import { cn } from '@/lib/utils';
-import { TriangleAlert } from 'lucide-react';
+import { TriangleAlert, X } from 'lucide-react';
 
 type Props = {
     job: AnalystTask['job_order'];
     active: AnalystTask | null;
     sample: SampleSummary | null;
     sampleLabel: string | null;
-    checklist: AnalystTask[];
-    onFocusTask: (task: AnalystTask) => void;
+    checklist?: AnalystTask[];
+    onFocusTask?: (task: AnalystTask) => void;
+    onClose?: () => void;
     className?: string;
 };
 
-function Field({
+function IdentityTile({
     label,
     value,
 }: {
@@ -28,44 +28,15 @@ function Field({
     }
 
     return (
-        <div className="min-w-0">
-            <span className="block text-[10px] text-slate-400">{label}</span>
-            <p className="break-words text-[11px] leading-snug font-medium text-slate-800">
+        <div className="min-w-0 rounded-lg border border-slate-200/80 bg-slate-50/80 px-3 py-2">
+            <span className="block text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                {label}
+            </span>
+            <p className="mt-0.5 break-words text-[13px] leading-snug font-semibold text-slate-900">
                 {value}
             </p>
         </div>
     );
-}
-
-function checklistBadge(task: AnalystTask, active: boolean) {
-    if (active) {
-        return {
-            label: 'EDITING',
-            className: 'bg-amber-50 text-amber-900',
-        };
-    }
-    if (task.status === 'completed') {
-        return {
-            label: 'Done',
-            className: 'bg-emerald-50 text-emerald-800',
-        };
-    }
-    if (task.status === 'returned') {
-        return {
-            label: 'Returned',
-            className: 'bg-rose-50 text-rose-800',
-        };
-    }
-    if (hasEncodedResult(task)) {
-        return {
-            label: 'Encoded',
-            className: 'bg-sky-50 text-sky-800',
-        };
-    }
-    return {
-        label: 'Waiting',
-        className: 'bg-slate-100 text-slate-500',
-    };
 }
 
 export default function EncodingContextRail({
@@ -73,8 +44,7 @@ export default function EncodingContextRail({
     active,
     sample,
     sampleLabel,
-    checklist,
-    onFocusTask,
+    onClose,
     className,
 }: Props) {
     const controlCode =
@@ -87,139 +57,116 @@ export default function EncodingContextRail({
     const showCustody = Boolean(
         job.received_at?.trim() || job.sample_storage_temp?.trim(),
     );
-    const encodedCount = checklist.filter((t) => hasEncodedResult(t)).length;
 
     return (
         <aside
             className={cn(
-                'flex w-[350px] shrink-0 flex-col border-l border-slate-200 bg-white xl:w-[400px]',
+                'flex w-[320px] shrink-0 flex-col border-l border-slate-200 bg-white xl:w-[340px]',
                 className,
             )}
         >
-            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-3 [scrollbar-gutter:stable]">
-                <section>
-                    <h3 className="mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                        Sample specimen log
-                    </h3>
-                    <div className="space-y-1.5 rounded-md border border-slate-200 bg-slate-50 p-2">
-                        <Field label="Control code" value={controlCode} />
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+                <h3 className="text-[11px] font-bold tracking-wider text-slate-700 uppercase">
+                    Sample specimen log
+                </h3>
+                {onClose ? (
+                    <button
+                        type="button"
+                        onClick={onClose}
+                        aria-label="Close specimen log"
+                        className="rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                    >
+                        <X className="size-4" />
+                    </button>
+                ) : null}
+            </div>
+
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain p-4 [scrollbar-gutter:stable]">
+                {/* Group A: Specimen Identity */}
+                <section className="space-y-2">
+                    <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                        Specimen identity
+                    </p>
+                    <div className="grid grid-cols-2 gap-2">
+                        <IdentityTile label="Control code" value={controlCode} />
+                        <IdentityTile label="Matrix" value={matrix} />
+                    </div>
+                    <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 px-3 py-2">
+                        <span className="block text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                            Sample description
+                        </span>
                         {sample?.can_edit_description ? (
-                            <div className="min-w-0">
-                                <span className="block text-[10px] text-slate-400">
-                                    Sample description
-                                </span>
+                            <div className="mt-0.5 text-[13px] font-semibold text-slate-900">
                                 <SampleDescriptionEditor
                                     jobId={job.id}
                                     sample={sample}
-                                    fallback={sample.description?.trim() || 'Sample'}
+                                    fallback={
+                                        sample.description?.trim() || 'Sample'
+                                    }
                                 />
                             </div>
                         ) : (
-                            <Field
-                                label="Sample"
-                                value={sampleLabel || sample?.description}
-                            />
+                            <p className="mt-0.5 break-words text-[13px] leading-snug font-semibold text-slate-900">
+                                {sampleLabel || sample?.description || '—'}
+                            </p>
                         )}
-                        <Field label="Matrix" value={matrix} />
-                        <Field
-                            label="Customer / facility"
-                            value={job.company_name || job.customer_name}
-                        />
-                        <Field
+                    </div>
+                    <IdentityTile
+                        label="Client / facility"
+                        value={job.company_name || job.customer_name}
+                    />
+                    {job.sample_storage_temp ? (
+                        <IdentityTile
                             label="Storage"
                             value={job.sample_storage_temp}
                         />
-                        {sample?.id && active?.result_facts?.length
-                            ? active.result_facts.map((fact) => (
-                                  <ResultFactEditor
-                                      key={fact.key}
-                                      jobId={job.id}
-                                      sampleId={sample.id!}
-                                      formId={active.report?.form_id ?? null}
-                                      fact={fact}
-                                      canEdit={Boolean(
-                                          active.can_edit_result_facts,
-                                      )}
-                                  />
-                              ))
-                            : null}
-                        {active?.report_date ? (
-                            <ReportDateEditor
-                                jobId={job.id}
-                                config={active.report_date}
-                            />
-                        ) : null}
-                    </div>
+                    ) : null}
                 </section>
 
-                <section>
-                    <h3 className="mb-1.5 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
-                        Test checklist ({encodedCount}/{checklist.length}{' '}
-                        encoded)
-                    </h3>
-                    <div className="space-y-1">
-                        {checklist.map((task, index) => {
-                            const isActive = task.id === active?.id;
-                            const badge = checklistBadge(task, isActive);
-                            const done =
-                                task.status === 'completed' && !isActive;
-                            const encoded =
-                                !isActive && !done && hasEncodedResult(task);
-
-                            return (
-                                <button
-                                    key={task.id}
-                                    type="button"
-                                    onClick={() => onFocusTask(task)}
-                                    className={cn(
-                                        'flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left transition',
-                                        isActive
-                                            ? 'border-nppc-500 bg-nppc-50 shadow-xs ring-1 ring-inset ring-nppc-500/20'
-                                            : 'border-slate-200 bg-white hover:bg-slate-50',
-                                    )}
-                                >
-                                    <span
-                                        className={cn(
-                                            'flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold',
-                                            isActive
-                                                ? 'bg-nppc-900 text-white'
-                                                : done
-                                                  ? 'bg-emerald-500 text-white'
-                                                  : encoded
-                                                    ? 'bg-sky-500 text-white'
-                                                    : 'bg-slate-200 text-slate-600',
-                                        )}
-                                    >
-                                        {done ? '✓' : index + 1}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                        <span className="flex items-center gap-2">
-                                            <span className="min-w-0 flex-1 break-words text-[11px] leading-snug font-semibold text-slate-900">
-                                                {task.name}
-                                            </span>
-                                            <span
-                                                className={cn(
-                                                    'ml-auto shrink-0 rounded px-1 py-px text-[9px] font-bold tracking-wide uppercase',
-                                                    badge.className,
-                                                )}
-                                            >
-                                                {badge.label}
-                                            </span>
-                                        </span>
-                                    </span>
-                                </button>
-                            );
-                        })}
-                    </div>
-                </section>
+                {/* Group B: Collection & Reporting */}
+                {(sample?.id && active?.result_facts?.length) ||
+                active?.report_date ? (
+                    <section className="space-y-2">
+                        <p className="text-[10px] font-bold tracking-wider text-slate-500 uppercase">
+                            Collection &amp; reporting
+                        </p>
+                        <div className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white px-3">
+                            {sample?.id && active?.result_facts?.length
+                                ? active.result_facts.map((fact) => (
+                                      <div key={fact.key} className="py-2.5">
+                                          <ResultFactEditor
+                                              jobId={job.id}
+                                              sampleId={sample.id!}
+                                              formId={
+                                                  active.report?.form_id ?? null
+                                              }
+                                              fact={fact}
+                                              canEdit={Boolean(
+                                                  active.can_edit_result_facts,
+                                              )}
+                                          />
+                                      </div>
+                                  ))
+                                : null}
+                            {active?.report_date ? (
+                                <div className="py-2.5">
+                                    <ReportDateEditor
+                                        jobId={job.id}
+                                        config={active.report_date}
+                                    />
+                                </div>
+                            ) : null}
+                        </div>
+                    </section>
+                ) : null}
 
                 {showCustody ? (
-                    <div className="rounded-md border border-amber-200/80 bg-amber-50/70 p-2 text-[11px] text-amber-950">
-                        <div className="mb-0.5 flex items-center gap-1.5 font-bold">
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/80 px-3 py-2.5 text-xs text-amber-950">
+                        <div className="flex items-center gap-1.5 font-semibold text-amber-900">
                             <TriangleAlert className="size-3.5 shrink-0 text-amber-600" />
-                            Receipt / storage
+                            <span>Receipt / storage</span>
                         </div>
-                        <p className="break-words text-[10px] leading-relaxed text-amber-900">
+                        <p className="mt-1 break-words text-[11px] leading-relaxed font-medium text-amber-900">
                             {[
                                 job.received_at
                                     ? `Received ${job.received_at}`

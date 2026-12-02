@@ -1,4 +1,3 @@
-import AnalystWorkflowStepper from '@/components/analyst/analyst-workflow-stepper';
 import EncodingAssayForm from '@/components/analyst/encoding-assay-form';
 import EncodingAssayTabs from '@/components/analyst/encoding-assay-tabs';
 import EncodingContextRail from '@/components/analyst/encoding-context-rail';
@@ -126,7 +125,30 @@ export default function AnalystEncodingStudio({
 }: Props) {
     const { setOpen: setSidebarOpen, open: sidebarOpen } = useSidebar();
     const [distractionFree, setDistractionFree] = useState(false);
-    const [tabletRailOpen, setTabletRailOpen] = useState(false);
+    const [specimenOpen, setSpecimenOpen] = useState(() => {
+        if (typeof window === 'undefined') {
+            return false;
+        }
+        const saved = window.localStorage.getItem('nppc.analyst.specimenOpen');
+        if (saved !== null) {
+            return saved === '1';
+        }
+        return window.innerWidth >= 1440;
+    });
+    const toggleSpecimenOpen = () => {
+        setSpecimenOpen((prev) => {
+            const next = !prev;
+            try {
+                window.localStorage.setItem(
+                    'nppc.analyst.specimenOpen',
+                    next ? '1' : '0',
+                );
+            } catch {
+                // ignore storage errors
+            }
+            return next;
+        });
+    };
     const [sidebarBeforeFocus, setSidebarBeforeFocus] = useState<
         boolean | null
     >(null);
@@ -457,6 +479,8 @@ export default function AnalystEncodingStudio({
                 classification={job.classification}
                 sampleLabel={sampleLabel}
                 customerName={job.customer_name}
+                statusLabel={job.status_label}
+                receivedAt={job.received_at}
                 queuePendingCount={queuePendingCount}
                 saveStateLabel={saveStateLabel}
                 focusPosition={focusPosition}
@@ -464,6 +488,10 @@ export default function AnalystEncodingStudio({
                 canGoNext={canGoNext}
                 distractionFree={distractionFree}
                 hasReturned={hasReturned}
+                specimenOpen={specimenOpen}
+                onToggleSpecimen={
+                    !showingSampleList ? toggleSpecimenOpen : undefined
+                }
                 onBackToQueue={onBackToQueue}
                 onPrevJob={onPrevJob}
                 onNextJob={onNextJob}
@@ -471,32 +499,6 @@ export default function AnalystEncodingStudio({
                     applyDistractionFree(!distractionFree)
                 }
             />
-
-            <div className="flex h-9 shrink-0 items-center justify-between gap-3 border-b border-slate-100 bg-slate-50/90 px-3 sm:px-4">
-                <div className="min-w-0 flex-1 overflow-hidden">
-                    <AnalystWorkflowStepper job={job} compact />
-                </div>
-                {(job.sample_storage_temp || job.received_at) && (
-                    <div className="hidden shrink-0 items-center gap-2 text-[11px] text-slate-500 xl:flex">
-                        {job.sample_storage_temp ? (
-                            <span>
-                                Storage:{' '}
-                                <strong className="font-semibold text-slate-700">
-                                    {job.sample_storage_temp}
-                                </strong>
-                            </span>
-                        ) : null}
-                        {job.received_at ? (
-                            <>
-                                <span>·</span>
-                                <span className="max-w-[12rem] truncate">
-                                    Received {job.received_at}
-                                </span>
-                            </>
-                        ) : null}
-                    </div>
-                )}
-            </div>
 
             {showingSampleList ? (
                 <EncodingSampleTable
@@ -533,6 +535,7 @@ export default function AnalystEncodingStudio({
                     tasks={checklist}
                     activeId={active?.id ?? null}
                     onFocusTask={onFocusTask}
+                    variant="bar"
                 />
             ) : null}
 
@@ -550,12 +553,22 @@ export default function AnalystEncodingStudio({
                 onSubmit={onRequestComplete}
             >
                 <div className="relative flex min-h-0 flex-1 overflow-hidden">
+                    {/* Left unified test rail (desktop) */}
+                    {!distractionFree ? (
+                        <EncodingAssayTabs
+                            tasks={checklist}
+                            activeId={active?.id ?? null}
+                            onFocusTask={onFocusTask}
+                            variant="rail"
+                        />
+                    ) : null}
+
                     {/* Main assay column — sole primary scroller */}
-                    <div className="nppc-scroll-sidebar min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-3 py-3 sm:px-4 sm:py-3.5">
-                        <div className="flex min-w-0 flex-col gap-3">
+                    <div className="nppc-scroll-sidebar min-h-0 min-w-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6 sm:py-5">
+                        <div className="mx-auto flex w-full max-w-4xl min-w-0 flex-col gap-4">
                             {active ? (
-                                <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xs">
-                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/80 px-3.5 py-2">
+                                <section className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50/70 px-5 py-3">
                                         <div className="flex min-w-0 items-center gap-2">
                                             <span className="flex size-5 shrink-0 items-center justify-center rounded-md bg-nppc-900 text-[11px] font-bold text-white">
                                                 {Math.max(activeIndex, 0) + 1}
@@ -589,26 +602,6 @@ export default function AnalystEncodingStudio({
                                             </div>
                             </div>
                                         <div className="flex shrink-0 items-center gap-1.5">
-                                            {!distractionFree ? (
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    className={cn(
-                                                        'h-7 gap-1 border-slate-200 px-2 text-[11px] shadow-xs xl:hidden',
-                                                        tabletRailOpen &&
-                                                            'border-nppc-200 bg-nppc-50 text-nppc-900',
-                                                    )}
-                                                    onClick={() =>
-                                                        setTabletRailOpen(
-                                                            (open) => !open,
-                                                        )
-                                                    }
-                                                >
-                                                    <PanelRight className="size-3.5" />
-                                                    Sample
-                                                </Button>
-                                            ) : null}
                                             <span
                                                 className={cn(
                                                     'inline-flex items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-medium',
@@ -732,44 +725,40 @@ export default function AnalystEncodingStudio({
                         </div>
                     </div>
 
-                    {/* Desktop rail (xl+) */}
-                    {!distractionFree ? (
+                    {/* Collapsible Sample Specimen Log rail (desktop) */}
+                    {!distractionFree && specimenOpen ? (
                         <EncodingContextRail
                             job={job}
                             active={active}
                             sample={activeSample}
                             sampleLabel={sampleLabel}
-                            checklist={checklist}
-                            onFocusTask={onFocusTask}
+                            onClose={toggleSpecimenOpen}
                             className="hidden xl:flex"
                         />
                     ) : null}
 
-                    {/* Tablet collapsible rail (md–xl) */}
-                    {!distractionFree && tabletRailOpen ? (
+                    {/* Collapsible overlay drawer on medium viewports */}
+                    {!distractionFree && specimenOpen ? (
                         <>
                             <button
                                 type="button"
                                 aria-label="Close sample panel"
                                 className="absolute inset-0 z-10 bg-slate-900/20 md:block xl:hidden"
-                                onClick={() => setTabletRailOpen(false)}
+                                onClick={toggleSpecimenOpen}
                             />
                             <EncodingContextRail
                                 job={job}
                                 active={active}
                                 sample={activeSample}
                                 sampleLabel={sampleLabel}
-                                checklist={checklist}
-                                onFocusTask={onFocusTask}
+                                onClose={toggleSpecimenOpen}
                                 className="absolute inset-y-0 right-0 z-20 flex shadow-lg md:flex xl:hidden"
                             />
                         </>
                     ) : null}
                 </div>
 
-                <EncodingShortcutStrip />
-
-                <footer className="relative z-30 flex h-16 shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] sm:h-[4.25rem] sm:px-4">
+                <footer className="relative z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-t border-slate-200 bg-white px-3 shadow-[0_-2px_8px_rgba(0,0,0,0.06)] sm:h-15 sm:px-4">
                     <div className="flex min-w-0 items-center gap-2.5">
                         <div
                             className={cn(
@@ -794,6 +783,7 @@ export default function AnalystEncodingStudio({
                                       : `● ${saveStateLabel}`}
                             </p>
                         </div>
+                        <EncodingShortcutStrip />
                     </div>
 
                     <div className="hidden min-w-0 items-center gap-2 text-[11px] text-slate-500 md:flex">

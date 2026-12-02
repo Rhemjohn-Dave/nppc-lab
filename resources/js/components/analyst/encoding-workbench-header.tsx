@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import {
     ChevronLeft,
     ChevronRight,
+    FileText,
     Maximize2,
     Minimize2,
 } from 'lucide-react';
@@ -12,6 +13,8 @@ type Props = {
     classification?: string | null;
     sampleLabel?: string | null;
     customerName: string;
+    statusLabel?: string | null;
+    receivedAt?: string | null;
     queuePendingCount: number;
     saveStateLabel: string;
     focusPosition?: { index: number; total: number } | null;
@@ -19,6 +22,8 @@ type Props = {
     canGoNext: boolean;
     distractionFree: boolean;
     hasReturned: boolean;
+    specimenOpen?: boolean;
+    onToggleSpecimen?: () => void;
     onBackToQueue?: () => void;
     onPrevJob?: () => void;
     onNextJob?: () => void;
@@ -30,6 +35,8 @@ export default function EncodingWorkbenchHeader({
     classification,
     sampleLabel,
     customerName,
+    statusLabel,
+    receivedAt,
     queuePendingCount,
     saveStateLabel,
     focusPosition,
@@ -37,6 +44,8 @@ export default function EncodingWorkbenchHeader({
     canGoNext,
     distractionFree,
     hasReturned,
+    specimenOpen,
+    onToggleSpecimen,
     onBackToQueue,
     onPrevJob,
     onNextJob,
@@ -92,6 +101,19 @@ export default function EncodingWorkbenchHeader({
                     <span className="hidden truncate text-[11px] text-slate-500 md:inline">
                         {customerName}
                     </span>
+                    {statusLabel ? (
+                        <span
+                            title={
+                                receivedAt
+                                    ? `Received ${receivedAt}`
+                                    : undefined
+                            }
+                            className="ml-1 hidden shrink-0 items-center gap-1 rounded-full border border-nppc-200 bg-nppc-50 px-2 py-0.5 text-[10px] font-semibold text-nppc-900 lg:inline-flex"
+                        >
+                            <span className="size-1.5 rounded-full bg-nppc-700" />
+                            {statusLabel}
+                        </span>
+                    ) : null}
                 </div>
             </div>
 
@@ -152,6 +174,24 @@ export default function EncodingWorkbenchHeader({
                         <span className="size-1.5 animate-pulse rounded-full bg-rose-600" />
                         Revision
                     </span>
+                ) : null}
+
+                {onToggleSpecimen && !distractionFree ? (
+                    <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className={cn(
+                            'h-7 gap-1 border-slate-200 px-2 text-[11px] shadow-xs',
+                            specimenOpen &&
+                                'border-nppc-200 bg-nppc-50 text-nppc-900',
+                        )}
+                        title="Toggle Sample Specimen Log"
+                        onClick={onToggleSpecimen}
+                    >
+                        <FileText className="size-3.5" />
+                        <span className="hidden lg:inline">Specimen</span>
+                    </Button>
                 ) : null}
 
                 <Button

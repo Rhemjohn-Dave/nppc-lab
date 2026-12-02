@@ -25,17 +25,17 @@ export function NavUser() {
     }
 
     return (
-        <SidebarMenu>
-            <SidebarMenuItem>
+        <SidebarMenu className="group-data-[collapsible=icon]:items-center">
+            <SidebarMenuItem className="group-data-[collapsible=icon]:flex group-data-[collapsible=icon]:justify-center">
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <SidebarMenuButton
                             size="lg"
-                            className="group rounded-lg border border-transparent bg-transparent text-sidebar-accent-foreground hover:border-slate-200 hover:bg-white hover:shadow-xs data-[state=open]:border-slate-200 data-[state=open]:bg-white data-[state=open]:shadow-xs"
+                            className="group rounded-lg border border-transparent bg-transparent text-white hover:border-white/15 hover:bg-white/10 data-[state=open]:border-white/15 data-[state=open]:bg-white/15 [&_span]:text-white [&_span.text-muted-foreground]:text-blue-200/80 group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0!"
                             data-test="sidebar-menu-button"
                         >
                             <UserInfo user={auth.user} showEmail />
-                            <ChevronsUpDown className="ml-auto size-3.5 text-slate-400" />
+                            <ChevronsUpDown className="ml-auto size-3.5 text-blue-200/80 group-data-[collapsible=icon]:hidden" />
                         </SidebarMenuButton>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent

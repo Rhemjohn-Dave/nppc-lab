@@ -1,25 +1,54 @@
+import { Keyboard } from 'lucide-react';
+import { useState } from 'react';
+
+const SHORTCUT_ITEMS = [
+    { keys: 'Tab', label: 'Next field' },
+    { keys: 'P / F', label: 'Pass / Fail' },
+    { keys: 'Ctrl+S', label: 'Save draft' },
+    { keys: 'Ctrl+Enter', label: 'Save & complete' },
+    { keys: 'Alt+←/→', label: 'Prev / Next JO' },
+    { keys: 'Alt+1..9', label: 'Switch test' },
+    { keys: 'Alt+F', label: 'Toggle focus' },
+];
+
 export default function EncodingShortcutStrip() {
-    const items = [
-        { keys: 'Tab', label: 'Next' },
-        { keys: 'P / F', label: 'Pass / Fail' },
-        { keys: 'Ctrl+S', label: 'Draft' },
-        { keys: 'Ctrl+Enter', label: 'Complete' },
-        { keys: 'Alt+←/→', label: 'JO' },
-        { keys: 'Alt+1..9', label: 'Test' },
-        { keys: 'Alt+F', label: 'Focus' },
-    ];
+    const [open, setOpen] = useState(false);
 
     return (
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 border-t border-slate-100 bg-slate-50/80 px-3 py-1 text-[10px] text-slate-500 sm:px-4">
-            <span className="font-semibold text-slate-600">Shortcuts</span>
-            {items.map((item) => (
-                <span key={item.keys} className="inline-flex items-center gap-1">
-                    <kbd className="rounded border border-slate-300 bg-white px-1 py-px font-mono text-[9px] text-slate-700">
-                        {item.keys}
-                    </kbd>
-                    <span>{item.label}</span>
-                </span>
-            ))}
+        <div className="relative hidden sm:block">
+            <button
+                type="button"
+                onClick={() => setOpen((prev) => !prev)}
+                onBlur={() => setOpen(false)}
+                className="inline-flex h-7 items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 text-[11px] font-medium text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900"
+                title="Keyboard shortcuts"
+            >
+                <Keyboard className="size-3.5 text-slate-500" />
+                <span>Shortcuts</span>
+            </button>
+
+            {open ? (
+                <div className="absolute bottom-full left-0 z-40 mb-2 w-60 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                    <p className="mb-2 text-[10px] font-bold tracking-wider text-slate-400 uppercase">
+                        Keyboard shortcuts
+                    </p>
+                    <ul className="space-y-1.5 text-xs">
+                        {SHORTCUT_ITEMS.map((item) => (
+                            <li
+                                key={item.keys}
+                                className="flex items-center justify-between gap-2"
+                            >
+                                <span className="text-slate-600">
+                                    {item.label}
+                                </span>
+                                <kbd className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-700">
+                                    {item.keys}
+                                </kbd>
+                            </li>
+                        ))}
+                    </ul>
+                </div>
+            ) : null}
         </div>
     );
 }
