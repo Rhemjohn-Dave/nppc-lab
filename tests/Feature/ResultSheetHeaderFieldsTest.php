@@ -458,6 +458,17 @@ class ResultSheetHeaderFieldsTest extends TestCase
         // jobOrderBag has no sheet context → default +7 calendar days from received_at.
         $this->assertSame('July 28, 2026', $bag['results.release_date']);
         $this->assertSame('July 28, 2026', $bag['results.report_date']);
+
+        // FO2 family header prints the analysis date only (no time).
+        $fo2 = ControlledForm::query()->where('form_code', 'LSP-7.8-FO2')->firstOrFail();
+        $fo2Revision = $fo2->activeRevision() ?? $fo2->revisions()->latest('id')->firstOrFail();
+        $fo2Bag = app(FieldValueResolver::class)->forResult(
+            $fo2Revision->load('fields'),
+            $job->fresh(['samples', 'analyses.analysisType']),
+            null,
+            $fo2->fresh(['analysisPackage', 'analysisTypes']),
+        );
+        $this->assertSame('July 29, 2026', $fo2Bag['results.analysis_datetime']);
     }
 
     public function test_receipt_and_examination_print_manila_time_not_utc(): void

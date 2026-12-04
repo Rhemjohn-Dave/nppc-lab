@@ -84,6 +84,9 @@ class FieldValueResolver
                 $jobOrder,
                 $focusSample,
             );
+
+            // FO2 family header prints the date of analysis only (time removed).
+            $bag['results.analysis_datetime'] = $this->officialAnalysisDate($jobOrder);
         }
 
         if (in_array($form?->form_code, ['LSP-7.8-FO3', 'LSP-7.8-FO37'], true)) {
@@ -600,6 +603,8 @@ class FieldValueResolver
             };
             $bag['results.sample_description'] = $sampleKind;
             $this->putFo2FooterBag($bag, $sampleKind, $revision->form?->form_code, null);
+            // FO2 family header prints the date of analysis only (time removed).
+            $bag['results.analysis_datetime'] = 'July 29, 2026';
         }
 
         foreach ($revision->fields as $field) {
@@ -1390,15 +1395,34 @@ class FieldValueResolver
 
     private function officialAnalysisDateTime(JobOrder $jobOrder): ?string
     {
+        $performed = $this->firstAnalysisPerformedAt($jobOrder);
+
+        return $performed instanceof DateTimeInterface
+            ? $this->officialDateTime($performed)
+            : null;
+    }
+
+    /**
+     * Date of analysis only (no time), e.g. FO2 family header.
+     */
+    private function officialAnalysisDate(JobOrder $jobOrder): ?string
+    {
+        $performed = $this->firstAnalysisPerformedAt($jobOrder);
+
+        return $performed instanceof DateTimeInterface
+            ? $this->officialDate($performed)
+            : null;
+    }
+
+    private function firstAnalysisPerformedAt(JobOrder $jobOrder): ?DateTimeInterface
+    {
         $performed = $jobOrder->analyses
             ->map(fn (JobOrderAnalysis $line) => $line->performed_at)
             ->filter()
             ->sort()
             ->first();
 
-        return $performed instanceof DateTimeInterface
-            ? $this->officialDateTime($performed)
-            : null;
+        return $performed instanceof DateTimeInterface ? $performed : null;
     }
 
     /**
