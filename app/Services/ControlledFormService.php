@@ -448,7 +448,7 @@ class ControlledFormService
 
         // FO2 / FO2A / FO2B intentionally share the WW physico type panel;
         // AnalysisResultReportResolver picks by sample.description.
-        $wwPhysicoSiblings = ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'];
+        $wwPhysicoSiblings = ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'];
         if (in_array($form->form_code, $wwPhysicoSiblings, true)) {
             $query->whereNotIn('form_code', $wwPhysicoSiblings);
         }

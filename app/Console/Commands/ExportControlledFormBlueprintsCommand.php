@@ -31,6 +31,10 @@ class ExportControlledFormBlueprintsCommand extends Command
             'config' => 'result_ww_physico_form_fields',
             'pdf' => 'PC Wastewater result Form Issue 18 09012026 blank.pdf',
         ],
+        'LSP-7.8-FO2R' => [
+            'config' => 'result_ww_physico_river_form_fields',
+            'pdf' => 'PC Wastewater result Form Issue 18 09012026 blank no-pab.pdf',
+        ],
         'LSP-7.8-FO2A' => [
             'config' => 'result_ww_physico_abstracted_form_fields',
             'pdf' => 'PC Wastewater result Form Issue 18 09012026 blank.pdf',

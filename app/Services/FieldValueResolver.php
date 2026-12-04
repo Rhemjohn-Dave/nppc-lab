@@ -69,7 +69,7 @@ class FieldValueResolver
 
         // FO2 / FO2A / FO2B Sample Description prints the wastewater kind stored on the sample.
         // Footer defaults follow form/kind; analyst result_footer overrides when set.
-        if (in_array($form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
+        if (in_array($form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
             $fo2Description = trim((string) (
                 ($focusSample?->description ?? null)
                 ?: ($jobOrder->samples->first()?->description ?? '')
@@ -313,6 +313,7 @@ class FieldValueResolver
 
         foreach (['references', 'notes'] as $key) {
             $override = trim((string) ($footer[$key] ?? ''));
+            $bag['fo2_'.$key.'_is_override'] = $override !== '';
             if ($override !== '') {
                 $bag['fo2_'.$key] = $override;
             }
@@ -591,7 +592,7 @@ class FieldValueResolver
             $bag['test_2_result'] = '16';
         }
 
-        if (in_array($revision->form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
+        if (in_array($revision->form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
             $sampleKind = match ($revision->form?->form_code) {
                 'LSP-7.8-FO2A' => 'Abstracted water',
                 'LSP-7.8-FO2B' => 'Coastal Water',

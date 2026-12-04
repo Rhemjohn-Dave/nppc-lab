@@ -10,6 +10,7 @@ class ResultFooter
 {
     public const ATMOSPHERE_FORM_CODES = [
         'LSP-7.8-FO2',
+        'LSP-7.8-FO2R',
         'LSP-7.8-FO2A',
         'LSP-7.8-FO2B',
         'LSP-7.8-FO3',
@@ -18,6 +19,7 @@ class ResultFooter
 
     public const PAGE_STAMP_FORM_CODES = [
         'LSP-7.8-FO2',
+        'LSP-7.8-FO2R',
         'LSP-7.8-FO2A',
         'LSP-7.8-FO2B',
         'LSP-7.8-FO3',
@@ -279,7 +281,7 @@ class ResultFooter
         };
 
         $code = $form?->form_code;
-        $showNotes = in_array($code, ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true);
+        $showNotes = in_array($code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true);
         $requiresAtmosphere = self::formRequiresLabAtmosphere($form);
 
         $composed = self::composeLabConditionsText($form, [
@@ -508,7 +510,7 @@ class ResultFooter
             'lab_conditions' => $payload['lab_conditions'] ?? null,
         ]);
 
-        $showNotes = in_array($form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true);
+        $showNotes = in_array($form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true);
 
         return [
             'temperature_c' => $temperature,
@@ -587,7 +589,7 @@ class ResultFooter
             return "Laboratory Test Conditions during the conduct of the test:   Temp: {$tempDisplay}   Humidity: {$humDisplay}";
         }
 
-        if (in_array($code, ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
+        if (in_array($code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
             return "Laboratory Conditions during the conduct of test: Temp = {$tempDisplay} °C ; Humidity = {$humDisplay} %\n"
                 .'NA – Not Applicable for specified water body .';
         }

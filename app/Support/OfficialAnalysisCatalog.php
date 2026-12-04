@@ -761,6 +761,11 @@ class OfficialAnalysisCatalog
         };
     }
 
+    public static function isWastewaterRiverKind(?string $description): bool
+    {
+        return trim((string) $description) === 'River water';
+    }
+
     public static function isWastewaterAbstractedKind(?string $description): bool
     {
         return trim((string) $description) === 'Abstracted water';
@@ -863,6 +868,9 @@ TXT;
      */
     public static function wastewaterPhysicoFormCode(?string $description): string
     {
+        if (self::isWastewaterRiverKind($description)) {
+            return 'LSP-7.8-FO2R';
+        }
         if (self::isWastewaterAbstractedKind($description)) {
             return 'LSP-7.8-FO2A';
         }
@@ -1110,6 +1118,15 @@ TXT;
                 'effective' => '09/16/2026',
                 'type_codes' => self::wastewaterPhysicoPanelTypeCodes(),
                 'source_pdf' => 'PC Wastewater result Form Issue 18 09012026 blank.pdf',
+            ],
+            'ww_physico_river' => [
+                'form_code' => 'LSP-7.8-FO2R',
+                'name' => 'Physico-Chemical Test Results — River Water',
+                'official' => 'LSP 7.8 FO2',
+                'revision' => '17/Issue 18',
+                'effective' => '09/16/2026',
+                'type_codes' => self::wastewaterPhysicoPanelTypeCodes(),
+                'source_pdf' => 'PC Wastewater result Form Issue 18 09012026 blank no-pab.pdf',
             ],
             'ww_physico_abstracted' => [
                 'form_code' => 'LSP-7.8-FO2A',

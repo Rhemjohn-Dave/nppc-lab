@@ -114,6 +114,59 @@ class MultilineStaticTextSpacingTest extends TestCase
         $this->assertStringContainsString('(Laboratory )', $raw);
     }
 
+    public function test_fo2_notes_and_references_use_designer_static_text_unless_analyst_overrode(): void
+    {
+        $filler = app(ControlledPdfFiller::class);
+        $write = new ReflectionMethod(ControlledPdfFiller::class, 'writeField');
+        $write->setAccessible(true);
+
+        $baseField = [
+            'name' => 'fo2_notes',
+            'data_source_key' => 'fo2_notes',
+            'type' => 'multiline',
+            'x' => 12.0,
+            'y' => 40.0,
+            'w' => 190.0,
+            'h' => 40.0,
+            'font_size' => 8.0,
+            'font_family' => 'times',
+            'align' => 'L',
+            'options' => [
+                'static_text' => "Notes:\n        1. IndentedDesignerNote",
+            ],
+        ];
+
+        // No analyst override -> designer static_text wins over catalog default.
+        $pdfDefault = $this->newPdf();
+        $write->invoke($filler, $pdfDefault, $baseField, "Notes:\n1. CatalogDefaultNote", [
+            'fo2_notes' => "Notes:\n1. CatalogDefaultNote",
+            'fo2_notes_is_override' => false,
+        ]);
+        $rawDefault = $pdfDefault->Output('', 'S');
+        $this->assertStringContainsString('(IndentedDesignerNote)', $rawDefault);
+        $this->assertStringNotContainsString('(CatalogDefaultNote)', $rawDefault);
+
+        // Analyst saved override in result_footer -> override wins over static_text.
+        $pdfOverride = $this->newPdf();
+        $write->invoke($filler, $pdfOverride, $baseField, "Notes:\n1. AnalystOverrideNote", [
+            'fo2_notes' => "Notes:\n1. AnalystOverrideNote",
+            'fo2_notes_is_override' => true,
+        ]);
+        $rawOverride = $pdfOverride->Output('', 'S');
+        $this->assertStringContainsString('(AnalystOverrideNote)', $rawOverride);
+        $this->assertStringNotContainsString('(IndentedDesignerNote)', $rawOverride);
+
+        // Empty static_text -> catalog default still renders.
+        $fieldWithoutStatic = $baseField;
+        $fieldWithoutStatic['options'] = [];
+        $pdfFallback = $this->newPdf();
+        $write->invoke($filler, $pdfFallback, $fieldWithoutStatic, "Notes:\n1. CatalogDefaultNote", [
+            'fo2_notes' => "Notes:\n1. CatalogDefaultNote",
+            'fo2_notes_is_override' => false,
+        ]);
+        $this->assertStringContainsString('(CatalogDefaultNote)', $pdfFallback->Output('', 'S'));
+    }
+
     public function test_resolve_helpers_clamp_options(): void
     {
         $filler = app(ControlledPdfFiller::class);

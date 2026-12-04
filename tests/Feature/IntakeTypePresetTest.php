@@ -515,7 +515,7 @@ class IntakeTypePresetTest extends TestCase
         $riverJob = JobOrder::query()->latest('id')->firstOrFail();
         $riverSample = $riverJob->samples()->firstOrFail();
         $this->assertSame(
-            'LSP-7.8-FO2',
+            'LSP-7.8-FO2R',
             app(AnalysisResultReportResolver::class)->forJobOrder($riverJob, $receiving)->controlledForm?->form_code,
         );
 
@@ -606,7 +606,7 @@ class IntakeTypePresetTest extends TestCase
             ->all();
 
         $this->assertContains('LSP-7.8-FO2A', $codes);
-        $this->assertContains('LSP-7.8-FO2', $codes);
+        $this->assertContains('LSP-7.8-FO2R', $codes);
 
         $absReport = $reports->first(
             fn ($report) => (int) $report->sampleId === (int) $absSample->id,
@@ -615,7 +615,7 @@ class IntakeTypePresetTest extends TestCase
             fn ($report) => (int) $report->sampleId === (int) $riverSample->id,
         );
         $this->assertSame('LSP-7.8-FO2A', $absReport?->controlledForm?->form_code);
-        $this->assertSame('LSP-7.8-FO2', $riverReport?->controlledForm?->form_code);
+        $this->assertSame('LSP-7.8-FO2R', $riverReport?->controlledForm?->form_code);
 
         $stored = ResultSignatories::mergeIntoStorage(null, $fo2a, [
             ['name' => 'Abs Reviewed', 'prc_id' => null],

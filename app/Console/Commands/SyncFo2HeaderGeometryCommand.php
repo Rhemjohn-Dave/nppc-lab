@@ -63,7 +63,7 @@ class SyncFo2HeaderGeometryCommand extends Command
             return self::FAILURE;
         }
 
-        foreach (['LSP-7.8-FO2A', 'LSP-7.8-FO2B'] as $code) {
+        foreach (['LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'] as $code) {
             $form = ControlledForm::query()->where('form_code', $code)->first();
             if (! $form) {
                 $this->warn("{$code} missing — skipped.");

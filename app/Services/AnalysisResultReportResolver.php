@@ -407,7 +407,7 @@ class AnalysisResultReportResolver
             ->with(['analysisTypes', 'currentRevision.fields'])
             ->where('category', ControlledFormCategory::AnalysisResult)
             ->whereNull('analysis_package_id')
-            ->whereNotIn('form_code', ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'])
+            ->whereNotIn('form_code', ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'])
             ->where('combination_key', ControlledFormService::combinationKey($typeIds))
             ->whereHas('revisions', fn ($query) => $query->where('status', ControlledFormRevisionStatus::Active))
             ->first();
@@ -530,7 +530,7 @@ class AnalysisResultReportResolver
             ->with(['analysisTypes', 'currentRevision.fields'])
             ->where('category', ControlledFormCategory::AnalysisResult)
             ->whereNull('analysis_package_id')
-            ->whereIn('form_code', ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'])
+            ->whereIn('form_code', ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'])
             ->whereHas('revisions', fn ($query) => $query->where('status', ControlledFormRevisionStatus::Active))
             ->get()
             ->keyBy('form_code');
@@ -566,9 +566,11 @@ class AnalysisResultReportResolver
         };
 
         $fo2 = $candidates->get('LSP-7.8-FO2');
+        $fo2r = $candidates->get('LSP-7.8-FO2R');
         $fo2a = $candidates->get('LSP-7.8-FO2A');
         $fo2b = $candidates->get('LSP-7.8-FO2B');
         $description = trim((string) (($sample ?? $jobOrder->samples->first())?->description ?? ''));
+        $wantRiver = OfficialAnalysisCatalog::isWastewaterRiverKind($description);
         $wantAbstracted = OfficialAnalysisCatalog::isWastewaterAbstractedKind($description);
         $wantCoastal = OfficialAnalysisCatalog::isWastewaterCoastalKind($description);
 
@@ -597,7 +599,19 @@ class AnalysisResultReportResolver
             return null;
         }
 
-        // Wastewater / River / unknown: never fall through to FO2B (that forced
+        if ($wantRiver) {
+            if ($fo2r instanceof ControlledForm && $contained($fo2r)) {
+                return $fo2r;
+            }
+
+            if ($fo2 instanceof ControlledForm && $contained($fo2)) {
+                return $fo2;
+            }
+
+            return null;
+        }
+
+        // Wastewater / unknown: never fall through to FO2B (that forced
         // FIELD DATA on non-coastal jobs and blocked encoding).
         if ($fo2 instanceof ControlledForm && $contained($fo2)) {
             return $fo2;
@@ -621,7 +635,7 @@ class AnalysisResultReportResolver
             ->with(['analysisTypes', 'currentRevision.fields'])
             ->where('category', ControlledFormCategory::AnalysisResult)
             ->whereNull('analysis_package_id')
-            ->whereNotIn('form_code', ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'])
+            ->whereNotIn('form_code', ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'])
             ->whereHas('revisions', fn ($query) => $query->where('status', ControlledFormRevisionStatus::Active))
             ->whereHas('analysisTypes')
             ->orderBy('id')

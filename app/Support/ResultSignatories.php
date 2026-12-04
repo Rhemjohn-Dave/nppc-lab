@@ -212,7 +212,7 @@ class ResultSignatories
             ], 0, $slots);
         }
 
-        if ($form?->form_code === 'LSP-7.8-FO2') {
+        if (in_array($form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R'], true)) {
             return array_slice([
                 'Reviewed by',
                 'Noted By',
@@ -397,7 +397,7 @@ class ResultSignatories
                 ['fo2_signatory_certified', 0],
                 ['fo2_signatory_noted', 0],
             ],
-            'LSP-7.8-FO2' => [
+            'LSP-7.8-FO2', 'LSP-7.8-FO2R' => [
                 ['fo2_signatory_reviewed', 0],
                 ['fo2_signatory_noted', 0],
                 ['fo2_signatory_certified', 0],
@@ -455,7 +455,7 @@ class ResultSignatories
                 'fo2_lic_certified',
                 'fo2_lic_noted',
             ],
-            'LSP-7.8-FO2' => [
+            'LSP-7.8-FO2', 'LSP-7.8-FO2R' => [
                 'fo2_lic_reviewed',
                 'fo2_lic_noted',
                 'fo2_lic_certified_1',

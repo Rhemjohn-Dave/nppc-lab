@@ -21,7 +21,7 @@ class ReportDate
         return match ($code) {
             'LSP-7.8-FO4', 'LSP-7.8-FO5' => ['mode' => 'calendar', 'days' => 4],
             'LSP-7.8-FO3', 'LSP-7.8-FO37' => ['mode' => 'working', 'days' => 7],
-            'LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B' => ['mode' => 'calendar', 'days' => 7],
+            'LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B' => ['mode' => 'calendar', 'days' => 7],
             default => ['mode' => 'calendar', 'days' => 7],
         };
     }

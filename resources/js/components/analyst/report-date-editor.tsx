@@ -71,20 +71,20 @@ export default function ReportDateEditor({ jobId, config }: Props) {
         return (
             <div className="flex min-w-0 items-start justify-between gap-2">
                 <div className="min-w-0">
-                    <span className="block text-[10px] text-slate-400">
+                    <span className="block text-[11px] font-semibold text-slate-500">
                         Date Reported
                     </span>
                     {config.display ? (
-                        <p className="break-words text-[11px] leading-snug font-medium text-slate-800">
+                        <p className="mt-0.5 break-words text-[13px] leading-snug font-semibold text-slate-900">
                             {config.display}
                             {config.is_override ? (
-                                <span className="ml-1 text-[10px] font-normal text-slate-400">
+                                <span className="ml-1 text-[11px] font-normal text-slate-500">
                                     (edited)
                                 </span>
                             ) : null}
                         </p>
                     ) : (
-                        <p className="text-[11px] leading-snug text-slate-400">
+                        <p className="mt-0.5 text-xs leading-snug italic text-slate-400">
                             Not set
                         </p>
                     )}

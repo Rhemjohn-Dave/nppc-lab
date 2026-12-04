@@ -87,7 +87,7 @@ class DynamicTestMatrix
             return self::drinkingWaterPhysicoConfig();
         }
 
-        if (in_array($resolvedFormCode, ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
+        if (in_array($resolvedFormCode, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
             return self::wastewaterPhysicoConfig();
         }
 
@@ -134,7 +134,7 @@ class DynamicTestMatrix
         }
 
         $isFo2Matrix = in_array($fieldName, ['ww_fo2_matrix', 'ww_fo2a_matrix', 'ww_fo2b_matrix'], true)
-            || in_array($form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true);
+            || in_array($form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true);
         $isWaMatrix = $fieldName === 'water_activity_f016_matrix'
             || $form?->form_code === 'LSP-7.8-F016-WA';
         $isCapMatrix = $fieldName === 'chloramphenicol_f016_matrix'

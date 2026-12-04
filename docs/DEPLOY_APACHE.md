@@ -235,14 +235,12 @@ Then:
 
 ```bash
 cd /var/www/nppc-lab
-php artisan migrate --force --seed
-php artisan nppc:production-check
-php artisan wayfinder:generate --with-form
-npm ci
-npm run build
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
+sudo php artisan migrate --force
+sudo php artisan nppc:production-check
+sudo php artisan wayfinder:generate --with-form
+sudo npm ci
+sudo npm run build
+image.png
 ```
 
 Seed accounts (`admin@nppc.local`, `receiving@nppc.local`, `analyst@nppc.local`, `head@nppc.local`) all start with password `password`. **Change every one before staff log in.**

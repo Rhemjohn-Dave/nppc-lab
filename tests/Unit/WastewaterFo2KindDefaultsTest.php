@@ -208,7 +208,7 @@ class WastewaterFo2KindDefaultsTest extends TestCase
         $this->assertSame('LSP-7.8-FO2A', OfficialAnalysisCatalog::wastewaterPhysicoFormCode('Abstracted water'));
         $this->assertSame('LSP-7.8-FO2B', OfficialAnalysisCatalog::wastewaterPhysicoFormCode('Coastal Water'));
         $this->assertSame('LSP-7.8-FO2', OfficialAnalysisCatalog::wastewaterPhysicoFormCode('Wastewater'));
-        $this->assertSame('LSP-7.8-FO2', OfficialAnalysisCatalog::wastewaterPhysicoFormCode('River water'));
+        $this->assertSame('LSP-7.8-FO2R', OfficialAnalysisCatalog::wastewaterPhysicoFormCode('River water'));
         $this->assertSame('LSP-7.8-FO2', OfficialAnalysisCatalog::wastewaterPhysicoFormCode(null));
     }
 

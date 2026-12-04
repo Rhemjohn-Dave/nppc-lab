@@ -1527,6 +1527,14 @@ class ControlledPdfFiller
         $signatoryBlock = is_array($options['signatory_block'] ?? null)
             ? $options['signatory_block']
             : null;
+        $fo2StaticOwnedKey = null;
+        foreach ([trim((string) ($field['data_source_key'] ?? '')), trim((string) ($field['name'] ?? ''))] as $candidateKey) {
+            if (in_array($candidateKey, ['fo2_references', 'fo2_notes'], true)) {
+                $fo2StaticOwnedKey = $candidateKey;
+                break;
+            }
+        }
+
         if ($signatoryBlock !== null) {
             // Designer static_text owns layout (blank lines, tabs); live names/PRCs inject when present.
             $resolved = Fo2SignatoryBlockComposer::resolve(
@@ -1538,6 +1546,12 @@ class ControlledPdfFiller
                 $value = $resolved;
             }
         } elseif ($staticText !== '' && ($options['prefer_static'] ?? false) === true) {
+            $value = $staticText;
+        } elseif (
+            $fo2StaticOwnedKey !== null
+            && $staticText !== ''
+            && ! ($allValues[$fo2StaticOwnedKey.'_is_override'] ?? false)
+        ) {
             $value = $staticText;
         } elseif (($value === null || $value === '') && $staticText !== '') {
             $value = $staticText;

@@ -10,6 +10,7 @@ return [
     'LSP-7.8-FO4' => 'result_fo4_form_fields',
     'LSP-7.8-FO5' => 'result_fo5_form_fields',
     'LSP-7.8-FO2' => 'result_ww_physico_form_fields',
+    'LSP-7.8-FO2R' => 'result_ww_physico_river_form_fields',
     'LSP-7.8-FO2A' => 'result_ww_physico_abstracted_form_fields',
     'LSP-7.8-FO2B' => 'result_ww_physico_coastal_form_fields',
     'LSP-7.8-FO37' => 'result_dw_physico_form_fields',
