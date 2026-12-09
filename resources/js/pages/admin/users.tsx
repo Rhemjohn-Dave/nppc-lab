@@ -4,10 +4,11 @@ import QueueSummaryCards from '@/components/lims/queue-summary-cards';
 import QueueFilterBar from '@/components/queue-filter-bar';
 import WorkspaceHeader from '@/components/workspace-header';
 import { ArrowRight, Pencil, Plus } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import TablePagination from '@/components/table-pagination';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
     Dialog,
     DialogContent,
@@ -163,7 +164,7 @@ export default function AdminUsers({
             <LimsWorkspace className="gap-4">
                 <WorkspaceHeader
                     title="Users"
-                    description="Manage staff accounts and Spatie roles. Create and edit users in modals."
+                    description="Manage staff accounts and Spatie roles. Users can hold more than one role."
                     actions={
                         <Button
                             className="h-8 gap-1.5 bg-nppc-900 text-xs hover:bg-nppc-700"
@@ -207,7 +208,7 @@ export default function AdminUsers({
                                 <tr className="select-none text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
                                     <th className="px-4 py-3">Name</th>
                                     <th className="px-4 py-3">Email</th>
-                                    <th className="px-4 py-3">Role</th>
+                                    <th className="px-4 py-3">Roles</th>
                                     <th className="min-w-[8rem] px-4 py-3 text-right">
                                         Actions
                                     </th>
@@ -335,7 +336,7 @@ function UserModal({
         name: user?.name ?? '',
         email: user?.email ?? '',
         password: '',
-        role: user?.roles[0] ?? 'analyst',
+        roles: user?.roles?.length ? [...user.roles] : ['analyst'],
     });
 
     useEffect(() => {
@@ -347,12 +348,23 @@ function UserModal({
             name: user?.name ?? '',
             email: user?.email ?? '',
             password: '',
-            role: user?.roles[0] ?? 'analyst',
+            roles: user?.roles?.length ? [...user.roles] : ['analyst'],
         });
         form.clearErrors();
         // Only re-sync when the dialog opens or the edited user changes.
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, user?.id]);
+
+    function toggleRole(role: string, checked: boolean) {
+        const current = form.data.roles;
+        const next = checked
+            ? current.includes(role)
+                ? current
+                : [...current, role]
+            : current.filter((value) => value !== role);
+
+        form.setData('roles', next);
+    }
 
     function submit(event: FormEvent) {
         event.preventDefault();
@@ -389,8 +401,8 @@ function UserModal({
                     </DialogTitle>
                     <DialogDescription>
                         {mode === 'create'
-                            ? 'Create a staff account and assign a Spatie role.'
-                            : 'Update account details and role. Leave password blank to keep the current one.'}
+                            ? 'Create a staff account and assign one or more roles.'
+                            : 'Update account details and roles. Leave password blank to keep the current one.'}
                     </DialogDescription>
                 </DialogHeader>
                 <form className="space-y-4" onSubmit={submit}>
@@ -453,24 +465,41 @@ function UserModal({
                         )}
                     </div>
                     <div>
-                        <Label htmlFor="user_role">Role *</Label>
-                        <select
-                            id="user_role"
-                            className="mt-1 flex h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm"
-                            value={form.data.role}
-                            onChange={(e) =>
-                                form.setData('role', e.target.value)
-                            }
-                        >
-                            {roles.map((role) => (
-                                <option key={role} value={role}>
-                                    {roleLabel(role)}
-                                </option>
-                            ))}
-                        </select>
-                        {form.errors.role && (
+                        <Label>Roles *</Label>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                            Select every workspace this user should access.
+                        </p>
+                        <div className="mt-2 space-y-2 rounded-md border border-input p-3">
+                            {roles.map((role) => {
+                                const checked = form.data.roles.includes(role);
+                                const id = `user_role_${role}`;
+
+                                return (
+                                    <label
+                                        key={role}
+                                        htmlFor={id}
+                                        className={cn(
+                                            'flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-slate-50',
+                                            checked && 'bg-emerald-50/40',
+                                        )}
+                                    >
+                                        <Checkbox
+                                            id={id}
+                                            checked={checked}
+                                            onCheckedChange={(value) =>
+                                                toggleRole(role, value === true)
+                                            }
+                                        />
+                                        <span className="font-medium text-slate-900">
+                                            {roleLabel(role)}
+                                        </span>
+                                    </label>
+                                );
+                            })}
+                        </div>
+                        {(form.errors.roles || form.errors['roles.0']) && (
                             <p className="mt-1 text-xs text-red-600">
-                                {form.errors.role}
+                                {form.errors.roles || form.errors['roles.0']}
                             </p>
                         )}
                     </div>
@@ -484,7 +513,9 @@ function UserModal({
                         </Button>
                         <Button
                             type="submit"
-                            disabled={form.processing}
+                            disabled={
+                                form.processing || form.data.roles.length === 0
+                            }
                             className="bg-nppc-900 hover:bg-nppc-700"
                         >
                             {form.processing

@@ -15,13 +15,15 @@ use Spatie\Permission\Models\Role;
 
 class UserAdminController extends Controller
 {
+    /** @var list<string> */
+    private const ALLOWED_ROLES = ['admin', 'receiving', 'analyst', 'head_analysis', 'accounting'];
+
     public function index(Request $request): Response
     {
         $q = trim((string) $request->string('q'));
         $role = (string) $request->string('role', 'all');
-        $allowedRoles = ['admin', 'receiving', 'analyst', 'head_analysis', 'accounting'];
 
-        if (! in_array($role, ['all', ...$allowedRoles], true)) {
+        if (! in_array($role, ['all', ...self::ALLOWED_ROLES], true)) {
             $role = 'all';
         }
 
@@ -67,7 +69,8 @@ class UserAdminController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', 'unique:users,email'],
             'password' => ['required', Password::defaults()],
-            'role' => ['required', 'string', Rule::in(['admin', 'receiving', 'analyst', 'head_analysis', 'accounting'])],
+            'roles' => ['required', 'array', 'min:1'],
+            'roles.*' => ['required', 'string', Rule::in(self::ALLOWED_ROLES)],
         ]);
 
         $user = User::create([
@@ -76,7 +79,7 @@ class UserAdminController extends Controller
             'password' => Hash::make($data['password']),
             'email_verified_at' => now(),
         ]);
-        $user->syncRoles([$data['role']]);
+        $user->syncRoles(array_values(array_unique($data['roles'])));
 
         return back()->with('success', 'User created.');
     }
@@ -87,7 +90,8 @@ class UserAdminController extends Controller
             'name' => ['required', 'string', 'max:255'],
             'email' => ['required', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'password' => ['nullable', Password::defaults()],
-            'role' => ['required', 'string', Rule::in(['admin', 'receiving', 'analyst', 'head_analysis', 'accounting'])],
+            'roles' => ['required', 'array', 'min:1'],
+            'roles.*' => ['required', 'string', Rule::in(self::ALLOWED_ROLES)],
         ]);
 
         $user->name = $data['name'];
@@ -96,7 +100,7 @@ class UserAdminController extends Controller
             $user->password = Hash::make($data['password']);
         }
         $user->save();
-        $user->syncRoles([$data['role']]);
+        $user->syncRoles(array_values(array_unique($data['roles'])));
 
         return back()->with('success', 'User updated.');
     }
