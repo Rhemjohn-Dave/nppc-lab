@@ -1066,7 +1066,7 @@ class AnalystController extends Controller
         abort_unless(
             ResultFooter::formSupportsFooter($form),
             422,
-            'Lab conditions apply only to FO2 / FO2A / FO2B / FO3 / FO37 physico result sheets.',
+            'Lab conditions apply only to FO2 / FO2A / FO2B / FO3 / FO37 physico sheets and FO4 / FO5 microbiology Test Report #.',
         );
 
         $sample = null;
@@ -1115,6 +1115,13 @@ class AnalystController extends Controller
                 }
                 if ($atmosphereErrors !== []) {
                     throw ValidationException::withMessages($atmosphereErrors);
+                }
+            } elseif (ResultFooter::formRequiresTestReportOnly($form)) {
+                $testReportNo = trim((string) ($data['test_report_no'] ?? ''));
+                if ($testReportNo === '') {
+                    throw ValidationException::withMessages([
+                        'test_report_no' => 'Enter the Test Report #.',
+                    ]);
                 }
             }
 

@@ -1657,6 +1657,12 @@ class JobOrderService
                     'result_footer' => 'Enter laboratory temperature and humidity before encoding results.',
                 ]);
             }
+            if (ResultFooter::formRequiresTestReportOnly($resultForm)
+                && ! ResultFooter::isTestReportComplete($jobOrder, $resultForm, $sample)) {
+                throw ValidationException::withMessages([
+                    'result_footer' => 'Enter the Test Report # before encoding results.',
+                ]);
+            }
             // Coastal FIELD DATA is per sample (FO2B / Coastal Water sheet).
             if (ResultFooter::formShowsFieldData($resultForm, $jobOrder, $sample)
                 && ! ResultFooter::isCoastalFieldDataComplete(

@@ -2,9 +2,11 @@
 
 namespace Tests\Feature;
 
+use App\Enums\ControlledFormFieldType;
 use App\Models\AnalysisPackage;
 use App\Models\AnalysisType;
 use App\Models\ControlledForm;
+use App\Models\ControlledFormField;
 use App\Models\JobOrder;
 use App\Models\User;
 use App\Services\FieldValueResolver;
@@ -559,6 +561,266 @@ class ResultFooterTest extends TestCase
         $bySheet = ResultFooter::bySheetMap($job->result_footer);
         $this->assertSame('WW-ONLY', $bySheet[$wwSample->id.':LSP-7.8-FO2']['test_report_no'] ?? null);
         $this->assertSame('CW-MULTI', $bySheet[$coastalSample->id.':LSP-7.8-FO2B']['test_report_no'] ?? null);
+    }
+
+    public function test_fo4_test_report_number_only_fills_bag_without_prefix(): void
+    {
+        Storage::fake('local');
+        $this->seed();
+
+        $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
+        $analyst = User::where('email', 'analyst@nppc.local')->firstOrFail();
+        $package = AnalysisPackage::query()->where('code', 'PKG-MIC-NDW')->firstOrFail();
+        $form = ControlledForm::query()->where('form_code', 'LSP-7.8-FO4')->firstOrFail();
+        $revision = $form->activeRevision();
+        $this->assertNotNull($revision);
+
+        $this->actingAs($receiving)
+            ->post('/intake/job-orders', [
+                'customer_name' => 'FO4 Report Number',
+                'customer_email' => 'fo4-report@example.com',
+                'classification' => 'Wastewater',
+                'samples' => [
+                    [
+                        'description' => 'Wastewater',
+                        'matrix' => 'Liquid',
+                        'package_ids' => [$package->id],
+                        'analysis_type_ids' => [],
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $job = JobOrder::query()->latest('id')->firstOrFail();
+        $this->priceApproveReceiveAssign($job, $analyst);
+        $sample = $job->samples()->firstOrFail();
+
+        $manifest = ResultFooter::manifestPayload($job->fresh(['samples']), $form, null, $sample);
+        $this->assertTrue($manifest['requires_test_report']);
+        $this->assertFalse($manifest['requires_atmosphere']);
+        $this->assertFalse($manifest['test_report_complete']);
+        $this->assertSame('MIC WW –', $manifest['test_report_prefix']);
+
+        $this->actingAs($analyst)
+            ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $sample->id,
+                'form_id' => $form->id,
+                'test_report_no' => '4421',
+            ])
+            ->assertOk()
+            ->assertJsonPath('footer.test_report_no', '4421')
+            ->assertJsonPath('footer.test_report_prefix', 'MIC WW –')
+            ->assertJsonPath('footer.requires_test_report', true)
+            ->assertJsonPath('footer.requires_atmosphere', false)
+            ->assertJsonPath('footer.test_report_complete', true)
+            ->assertJsonPath('footer.atmosphere_complete', true);
+
+        $job->refresh();
+        $bucket = ResultFooter::bucketForSheet($job->result_footer, $sample->id, $form);
+        $this->assertSame('4421', $bucket['test_report_no'] ?? null);
+        $this->assertNull($bucket['temperature_c'] ?? null);
+        $this->assertNull($bucket['humidity_pct'] ?? null);
+
+        ControlledFormField::query()->create([
+            'controlled_form_revision_id' => $revision->id,
+            'name' => 'fo4_test_report_no',
+            'label' => 'FO4 Test Report #',
+            'field_type' => ControlledFormFieldType::Text,
+            'page_number' => 1,
+            'x' => 10,
+            'y' => 10,
+            'width' => 30,
+            'height' => 5,
+            'font_size' => 9,
+            'data_source_key' => 'fo4_test_report_no',
+            'z_order' => 99,
+            'options' => [],
+        ]);
+
+        $bag = app(FieldValueResolver::class)->forResult(
+            $revision->fresh()->load('fields'),
+            $job->fresh(['samples', 'analyses.analysisType']),
+            null,
+            $form->fresh(['analysisPackage', 'analysisTypes']),
+            $sample,
+        );
+
+        $this->assertSame('4421', $bag['fo4_test_report_no'] ?? null);
+        $this->assertStringNotContainsString('MIC WW', (string) ($bag['fo4_test_report_no'] ?? ''));
+        $this->assertArrayNotHasKey('fo5_test_report_no', $bag);
+    }
+
+    public function test_fo5_test_report_number_only_and_encode_requires_it(): void
+    {
+        Storage::fake('local');
+        $this->seed();
+
+        $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
+        $analyst = User::where('email', 'analyst@nppc.local')->firstOrFail();
+        $package = AnalysisPackage::query()->where('code', 'PKG-DW-BACT')->firstOrFail();
+        $form = ControlledForm::query()->where('form_code', 'LSP-7.8-FO5')->firstOrFail();
+        $revision = $form->activeRevision();
+        $this->assertNotNull($revision);
+
+        $this->actingAs($receiving)
+            ->post('/intake/job-orders', [
+                'customer_name' => 'FO5 Report Number',
+                'customer_email' => 'fo5-report@example.com',
+                'classification' => 'Potability',
+                'samples' => [
+                    [
+                        'description' => 'Drinking water',
+                        'matrix' => 'Liquid',
+                        'package_ids' => [$package->id],
+                        'analysis_type_ids' => [],
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $job = JobOrder::query()->latest('id')->firstOrFail();
+        $this->priceApproveReceiveAssign($job, $analyst);
+        $sample = $job->samples()->firstOrFail();
+        $line = $job->fresh()->analyses()->firstOrFail();
+
+        $this->actingAs($analyst)
+            ->post("/analyst/tasks/{$line->id}/complete", [
+                'performed_at' => '2026-10-20T10:00',
+                'result_value' => '<1.1',
+                'result_pass_fail' => 'Passed',
+                'result_method' => 'Standard Method',
+                'result_unit' => 'MPN/100ml',
+                'result_remarks' => 'Ok',
+            ])
+            ->assertSessionHasErrors('result_footer');
+
+        $this->actingAs($analyst)
+            ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $sample->id,
+                'form_id' => $form->id,
+            ])
+            ->assertStatus(422)
+            ->assertJsonValidationErrors(['test_report_no']);
+
+        $this->actingAs($analyst)
+            ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $sample->id,
+                'form_id' => $form->id,
+                'temperature_c' => '25',
+                'humidity_pct' => '55',
+                'test_report_no' => '9088',
+            ])
+            ->assertOk()
+            ->assertJsonPath('footer.test_report_no', '9088')
+            ->assertJsonPath('footer.test_report_prefix', 'MICDW –')
+            ->assertJsonPath('footer.requires_test_report', true)
+            ->assertJsonPath('footer.requires_atmosphere', false);
+
+        $job->refresh();
+        $bucket = ResultFooter::bucketForSheet($job->result_footer, $sample->id, $form);
+        $this->assertSame('9088', $bucket['test_report_no'] ?? null);
+        $this->assertNull($bucket['temperature_c'] ?? null);
+
+        ControlledFormField::query()->create([
+            'controlled_form_revision_id' => $revision->id,
+            'name' => 'fo5_test_report_no',
+            'label' => 'FO5 Test Report #',
+            'field_type' => ControlledFormFieldType::Text,
+            'page_number' => 1,
+            'x' => 10,
+            'y' => 10,
+            'width' => 30,
+            'height' => 5,
+            'font_size' => 9,
+            'data_source_key' => 'fo5_test_report_no',
+            'z_order' => 99,
+            'options' => [],
+        ]);
+
+        $bag = app(FieldValueResolver::class)->forResult(
+            $revision->fresh()->load('fields'),
+            $job->fresh(['samples', 'analyses.analysisType']),
+            null,
+            $form->fresh(['analysisPackage', 'analysisTypes']),
+            $sample,
+        );
+
+        $this->assertSame('9088', $bag['fo5_test_report_no'] ?? null);
+        $this->assertStringNotContainsString('MICDW', (string) ($bag['fo5_test_report_no'] ?? ''));
+
+        $this->actingAs($analyst)
+            ->post("/analyst/tasks/{$line->id}/complete", [
+                'performed_at' => '2026-10-20T10:00',
+                'result_value' => '<1.1',
+                'result_pass_fail' => 'Passed',
+                'result_method' => 'Standard Method',
+                'result_unit' => 'MPN/100ml',
+                'result_remarks' => 'Ok',
+            ])
+            ->assertRedirect();
+    }
+
+    public function test_mixed_fo2_and_fo4_keep_independent_test_report_buckets(): void
+    {
+        Storage::fake('local');
+        $this->seed();
+
+        $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
+        $analyst = User::where('email', 'analyst@nppc.local')->firstOrFail();
+        $package = AnalysisPackage::query()->where('code', 'PKG-MIC-NDW')->firstOrFail();
+        $wwType = AnalysisType::query()->where('code', 'WW-08')->firstOrFail();
+        $fo2 = ControlledForm::query()->where('form_code', 'LSP-7.8-FO2')->firstOrFail();
+        $fo4 = ControlledForm::query()->where('form_code', 'LSP-7.8-FO4')->firstOrFail();
+        $microTypeIds = $package->analysisTypes()->pluck('analysis_types.id')->map(fn ($id) => (int) $id)->all();
+        $selectedTypeIds = array_values(array_unique(array_merge($microTypeIds, [(int) $wwType->id])));
+
+        $this->actingAs($receiving)
+            ->post('/intake/job-orders', [
+                'customer_name' => 'Mixed CHE MIC Footer',
+                'customer_email' => 'mixed-che-mic@example.com',
+                'classification' => 'Wastewater',
+                'samples' => [
+                    [
+                        'description' => 'Wastewater',
+                        'matrix' => 'Liquid',
+                        'package_ids' => [$package->id],
+                        'analysis_type_ids' => $selectedTypeIds,
+                    ],
+                ],
+            ])
+            ->assertRedirect();
+
+        $job = JobOrder::query()->latest('id')->firstOrFail();
+        $this->priceApproveReceiveAssign($job, $analyst);
+        $sample = $job->samples()->firstOrFail();
+
+        $this->actingAs($analyst)
+            ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $sample->id,
+                'form_id' => $fo2->id,
+                'temperature_c' => '24',
+                'humidity_pct' => '50',
+                'test_report_no' => 'CHE-99',
+            ])
+            ->assertOk()
+            ->assertJsonPath('footer.test_report_prefix', 'CHE WW –');
+
+        $this->actingAs($analyst)
+            ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $sample->id,
+                'form_id' => $fo4->id,
+                'test_report_no' => 'MIC-11',
+            ])
+            ->assertOk()
+            ->assertJsonPath('footer.test_report_prefix', 'MIC WW –')
+            ->assertJsonPath('footer.test_report_no', 'MIC-11');
+
+        $job->refresh();
+        $bySheet = ResultFooter::bySheetMap($job->result_footer);
+        $this->assertSame('CHE-99', $bySheet[$sample->id.':LSP-7.8-FO2']['test_report_no'] ?? null);
+        $this->assertSame('MIC-11', $bySheet[$sample->id.':LSP-7.8-FO4']['test_report_no'] ?? null);
+        $this->assertSame('24', $bySheet[$sample->id.':LSP-7.8-FO2']['temperature_c'] ?? null);
+        $this->assertNull($bySheet[$sample->id.':LSP-7.8-FO4']['temperature_c'] ?? null);
     }
 
     public function test_legacy_flat_result_footer_still_completes_atmosphere(): void

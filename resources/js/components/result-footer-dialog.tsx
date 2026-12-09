@@ -22,8 +22,10 @@ export type ResultFooterConfig = {
     form_id?: number | null;
     form_code?: string | null;
     requires_atmosphere?: boolean;
+    requires_test_report?: boolean;
     requires_field_data?: boolean;
     atmosphere_complete?: boolean;
+    test_report_complete?: boolean;
     field_data_complete?: boolean;
     show_notes_fields?: boolean;
     show_field_data?: boolean;
@@ -166,7 +168,8 @@ function composeCoastalFieldData(
 }
 
 /**
- * Lab conditions (required Temp/Humidity/Test Report #) plus FO2 family references/notes and FO2B FIELD DATA.
+ * Lab conditions (Temp/Humidity/Test Report # for physico) or Test Report # only for FO4/FO5,
+ * plus FO2 family references/notes and FO2B FIELD DATA.
  */
 export default function ResultFooterPanel({
     config,
@@ -177,10 +180,13 @@ export default function ResultFooterPanel({
     onConfirm,
     onReset,
 }: Props) {
-    const requiresAtmosphere = config.requires_atmosphere !== false;
+    const requiresAtmosphere = config.requires_atmosphere === true;
+    const requiresTestReportOnly =
+        config.requires_test_report === true && !requiresAtmosphere;
     const showNotes = config.show_notes_fields === true;
     const showFieldData = config.show_field_data === true;
-    const reportPrefix = (config.test_report_prefix ?? 'CHE WW –').trim();
+    const reportPrefix = (config.test_report_prefix ?? '').trim();
+    const showReportPrefix = reportPrefix !== '';
 
     const [temperature, setTemperature] = useState(config.temperature_c ?? '');
     const [humidity, setHumidity] = useState(config.humidity_pct ?? '');
@@ -271,19 +277,23 @@ export default function ResultFooterPanel({
         >
             <div className="shrink-0 border-b px-5 pt-4 pb-3">
                 <h2 className="font-heading text-base font-semibold text-nppc-900 sm:text-lg">
-                    Lab conditions
+                    {requiresTestReportOnly
+                        ? 'Test Report #'
+                        : 'Lab conditions'}
                 </h2>
                 <p className="mt-1 text-xs text-slate-600">
-                    Enter temperature, humidity, and Test Report #
-                    {showFieldData ? ', plus FIELD DATA' : ''} for this result
-                    sheet
+                    {requiresTestReportOnly
+                        ? 'Enter the Test Report number for this result sheet (prefix is already on the PDF)'
+                        : `Enter temperature, humidity, and Test Report #${
+                              showFieldData ? ', plus FIELD DATA' : ''
+                          } for this result sheet`}
                     {config.form_code || config.test_report_prefix
                         ? ` (${[config.form_code, config.test_report_prefix?.replace(/[–\s]+$/, '')]
                               .filter(Boolean)
                               .join(' · ')})`
                         : ''}
                     . Multi-sample jobs keep separate values per sample and form
-                    (CHE WW vs CHE DW, Coastal FIELD DATA).
+                    (CHE WW vs CHE DW vs MIC WW / MICDW).
                 </p>
             </div>
 
@@ -335,9 +345,11 @@ export default function ResultFooterPanel({
                         <div className="space-y-1.5">
                             <Label htmlFor="lab_test_report_no">Test Report #</Label>
                             <div className="flex items-center gap-2">
-                                <span className="shrink-0 text-sm font-medium text-slate-700">
-                                    {reportPrefix}
-                                </span>
+                                {showReportPrefix ? (
+                                    <span className="shrink-0 text-sm font-medium text-slate-700">
+                                        {reportPrefix}
+                                    </span>
+                                ) : null}
                                 <Input
                                     id="lab_test_report_no"
                                     type="text"
@@ -347,11 +359,47 @@ export default function ResultFooterPanel({
                                     onChange={(e) => setTestReportNo(e.target.value)}
                                     disabled={submitting}
                                     placeholder="suffix"
-                                    aria-label={`Test Report number after ${reportPrefix}`}
+                                    aria-label={
+                                        showReportPrefix
+                                            ? `Test Report number after ${reportPrefix}`
+                                            : 'Test Report number'
+                                    }
                                 />
                             </div>
                         </div>
                     </>
+                ) : null}
+
+                {requiresTestReportOnly ? (
+                    <div className="space-y-1.5">
+                        <Label htmlFor="lab_test_report_no">Test Report #</Label>
+                        <div className="flex items-center gap-2">
+                            {showReportPrefix ? (
+                                <span className="shrink-0 text-sm font-medium text-slate-700">
+                                    {reportPrefix}
+                                </span>
+                            ) : null}
+                            <Input
+                                id="lab_test_report_no"
+                                type="text"
+                                required
+                                className="text-sm"
+                                value={testReportNo}
+                                onChange={(e) => setTestReportNo(e.target.value)}
+                                disabled={submitting}
+                                placeholder="number"
+                                aria-label={
+                                    showReportPrefix
+                                        ? `Test Report number after ${reportPrefix}`
+                                        : 'Test Report number'
+                                }
+                            />
+                        </div>
+                        <p className="text-[11px] text-slate-500">
+                            Only the number is saved and printed; the MIC prefix
+                            stays on the form PDF.
+                        </p>
+                    </div>
                 ) : null}
 
                 {showFieldData ? (

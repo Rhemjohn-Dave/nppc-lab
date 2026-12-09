@@ -438,6 +438,19 @@ class ResultSignatoryTest extends TestCase
 
         $this->assertNotNull($wwLine);
 
+        $this->seedMicroTestReportNumbers($job);
+        $sample = $job->samples()->firstOrFail();
+        $fo2 = ControlledForm::query()->where('form_code', 'LSP-7.8-FO2')->firstOrFail();
+        $this->actingAs($wwAnalyst)
+            ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $sample->id,
+                'form_id' => $fo2->id,
+                'temperature_c' => '25',
+                'humidity_pct' => '55',
+                'test_report_no' => 'TR-SIG',
+            ])
+            ->assertOk();
+
         foreach ($microLines as $line) {
             $this->actingAs($microAnalyst)
                 ->post("/analyst/tasks/{$line->id}/complete", [

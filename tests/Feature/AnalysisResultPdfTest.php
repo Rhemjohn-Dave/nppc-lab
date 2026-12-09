@@ -402,6 +402,7 @@ class AnalysisResultPdfTest extends TestCase
             ->assertRedirect('/receiving');
 
         $job->refresh();
+        $this->seedMicroTestReportNumbers($job);
         foreach ($job->analyses()->with('assignee')->get() as $line) {
             $this->actingAs($line->assignee ?? $signatory)
                 ->post("/analyst/tasks/{$line->id}/complete", [

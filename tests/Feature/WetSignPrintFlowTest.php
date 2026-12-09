@@ -127,7 +127,9 @@ class WetSignPrintFlowTest extends TestCase
             ->assertOk()
             ->assertHeader('content-type', 'application/pdf');
 
-        foreach ($job->fresh()->analyses()->with('assignee')->get() as $line) {
+        $job->refresh();
+        $this->seedMicroTestReportNumbers($job);
+        foreach ($job->analyses()->with('assignee')->get() as $line) {
             $this->actingAs($line->assignee ?? $signatory)
                 ->post("/analyst/tasks/{$line->id}/complete", [
                     'performed_at' => '2026-07-29T15:00',

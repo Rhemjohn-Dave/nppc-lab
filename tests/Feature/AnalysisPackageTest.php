@@ -233,6 +233,8 @@ class AnalysisPackageTest extends TestCase
         $firstLine = $job->analyses()->where('analysis_type_id', $total->id)->firstOrFail();
         $secondLine = $job->analyses()->where('analysis_type_id', $thermo->id)->firstOrFail();
 
+        $this->seedMicroTestReportNumbers($job);
+
         foreach ([$firstLine, $secondLine] as $line) {
             $line->refresh();
             $worker = $line->assignee ?? $analyst;
@@ -354,6 +356,9 @@ class AnalysisPackageTest extends TestCase
             ->post("/receiving/{$job->id}/receive")
             ->assertRedirect('/receiving');
 
+        $job->refresh();
+        $this->seedMicroTestReportNumbers($job);
+
         $line = $job->analyses()->firstOrFail();
         $this->assertFalse((bool) $line->analysisType?->requires_pass_fail);
         $this->assertFalse(
@@ -432,6 +437,9 @@ class AnalysisPackageTest extends TestCase
         $this->actingAs($receiving)
             ->post("/receiving/{$job->id}/receive")
             ->assertRedirect('/receiving');
+
+        $job->refresh();
+        $this->seedMicroTestReportNumbers($job);
 
         $line = $job->analyses()->whereHas(
             'analysisType',
@@ -525,6 +533,9 @@ class AnalysisPackageTest extends TestCase
             ->post("/receiving/{$job->id}/receive")
             ->assertRedirect('/receiving');
 
+        $job->refresh();
+        $this->seedMicroTestReportNumbers($job);
+
         $line = $job->analyses()->firstOrFail();
         $line->analysisType?->update(['requires_pass_fail' => true]);
         $this->assertTrue(
@@ -601,6 +612,9 @@ class AnalysisPackageTest extends TestCase
         $this->actingAs($receiving)
             ->post("/receiving/{$job->id}/receive")
             ->assertRedirect('/receiving');
+
+        $job->refresh();
+        $this->seedMicroTestReportNumbers($job);
 
         $line = $job->analyses()->firstOrFail();
         $this->assertFalse((bool) $line->analysisType?->requires_pass_fail);

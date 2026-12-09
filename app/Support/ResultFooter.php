@@ -17,6 +17,12 @@ class ResultFooter
         'LSP-7.8-FO37',
     ];
 
+    /** FO4 / FO5: Test Report # only (MIC prefix is printed on the official PDF). */
+    public const TEST_REPORT_ONLY_FORM_CODES = [
+        'LSP-7.8-FO4',
+        'LSP-7.8-FO5',
+    ];
+
     public const PAGE_STAMP_FORM_CODES = [
         'LSP-7.8-FO2',
         'LSP-7.8-FO2R',
@@ -30,6 +36,12 @@ class ResultFooter
     public const TEST_REPORT_PREFIX_WW = 'CHE WW –';
 
     public const TEST_REPORT_PREFIX_DW = 'CHE DW –';
+
+    /** Dialog label only — not written into PDF overlays (prefix is on the FO4 asset). */
+    public const TEST_REPORT_PREFIX_MIC_WW = 'MIC WW –';
+
+    /** Dialog label only — not written into PDF overlays (prefix is on the FO5 asset). */
+    public const TEST_REPORT_PREFIX_MIC_DW = 'MICDW –';
 
     public const FO37_MDL_LINE = 'Method Detection Limit: Arsenic=6x10-5 mg/L, Lead=0.003 mg/L, Cadmium=0.002 mg/L';
 
@@ -217,6 +229,17 @@ class ResultFooter
             ];
         }
 
+        if (self::formRequiresTestReportOnly($form)) {
+            return [
+                'temperature_c' => '',
+                'humidity_pct' => '',
+                'test_report_no' => '',
+                'lab_conditions' => '',
+                'references' => '',
+                'notes' => '',
+            ];
+        }
+
         $notes = match ($variant) {
             'abstracted' => OfficialAnalysisCatalog::fo2AbstractedNotesText(),
             'coastal' => OfficialAnalysisCatalog::fo2CoastalNotesText(),
@@ -249,7 +272,9 @@ class ResultFooter
      *     form_id: int|null,
      *     form_code: string|null,
      *     requires_atmosphere: bool,
+     *     requires_test_report: bool,
      *     atmosphere_complete: bool,
+     *     test_report_complete: bool,
      *     show_notes_fields: bool,
      *     save_url: string|null,
      *     can_edit: bool
@@ -283,6 +308,8 @@ class ResultFooter
         $code = $form?->form_code;
         $showNotes = in_array($code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true);
         $requiresAtmosphere = self::formRequiresLabAtmosphere($form);
+        $requiresTestReport = self::formRequiresTestReportOnly($form);
+        $testReportComplete = self::isTestReportComplete($jobOrder, $form, $sample);
 
         $composed = self::composeLabConditionsText($form, [
             'temperature_c' => $temperature !== '' ? $temperature : null,
@@ -327,8 +354,10 @@ class ResultFooter
             'form_id' => $form?->id,
             'form_code' => $form?->form_code,
             'requires_atmosphere' => $requiresAtmosphere,
+            'requires_test_report' => $requiresTestReport,
             'requires_field_data' => $showFieldData,
             'atmosphere_complete' => self::isAtmosphereComplete($jobOrder, $form, $sample),
+            'test_report_complete' => $testReportComplete,
             'field_data_complete' => ! $showFieldData || $fieldComplete,
             'show_notes_fields' => $showNotes,
             'show_field_data' => $showFieldData,
@@ -500,9 +529,21 @@ class ResultFooter
             return $text !== '' ? $text : null;
         };
 
+        $testReportNo = $normalize($payload['test_report_no'] ?? null);
+
+        if (self::formRequiresTestReportOnly($form)) {
+            return [
+                'temperature_c' => null,
+                'humidity_pct' => null,
+                'test_report_no' => $testReportNo,
+                'lab_conditions' => null,
+                'references' => null,
+                'notes' => null,
+            ];
+        }
+
         $temperature = $normalize($payload['temperature_c'] ?? null);
         $humidity = $normalize($payload['humidity_pct'] ?? null);
-        $testReportNo = $normalize($payload['test_report_no'] ?? null);
 
         $composed = self::composeLabConditionsText($form, [
             'temperature_c' => $temperature,
@@ -524,12 +565,18 @@ class ResultFooter
 
     public static function formSupportsFooter(?ControlledForm $form): bool
     {
-        return self::formRequiresLabAtmosphere($form);
+        return self::formRequiresLabAtmosphere($form)
+            || self::formRequiresTestReportOnly($form);
     }
 
     public static function formRequiresLabAtmosphere(?ControlledForm $form): bool
     {
         return in_array($form?->form_code, self::ATMOSPHERE_FORM_CODES, true);
+    }
+
+    public static function formRequiresTestReportOnly(?ControlledForm $form): bool
+    {
+        return in_array($form?->form_code, self::TEST_REPORT_ONLY_FORM_CODES, true);
     }
 
     public static function formUsesPageStamp(?ControlledForm $form): bool
@@ -540,6 +587,14 @@ class ResultFooter
     public static function testReportPrefixFor(?ControlledForm $form): string
     {
         $code = $form?->form_code;
+
+        if ($code === 'LSP-7.8-FO4') {
+            return self::TEST_REPORT_PREFIX_MIC_WW;
+        }
+
+        if ($code === 'LSP-7.8-FO5') {
+            return self::TEST_REPORT_PREFIX_MIC_DW;
+        }
 
         if (in_array($code, ['LSP-7.8-FO3', 'LSP-7.8-FO37'], true)) {
             return self::TEST_REPORT_PREFIX_DW;
@@ -564,6 +619,44 @@ class ResultFooter
         $testReportNo = trim((string) ($stored['test_report_no'] ?? ''));
 
         return $temperature !== '' && $humidity !== '' && $testReportNo !== '';
+    }
+
+    public static function isTestReportComplete(
+        JobOrder $jobOrder,
+        ?ControlledForm $form = null,
+        ?Sample $sample = null,
+    ): bool {
+        if ($form !== null && ! self::formRequiresTestReportOnly($form)) {
+            return true;
+        }
+
+        $storedRoot = is_array($jobOrder->result_footer) ? $jobOrder->result_footer : [];
+        $stored = self::bucketForSheet($storedRoot, $sample?->id, $form);
+
+        return trim((string) ($stored['test_report_no'] ?? '')) !== '';
+    }
+
+    /**
+     * Footer prerequisites for encode: atmosphere and/or test-report-only sheets.
+     */
+    public static function isFooterCompleteForEncode(
+        JobOrder $jobOrder,
+        ?ControlledForm $form = null,
+        ?Sample $sample = null,
+    ): bool {
+        if (! self::formSupportsFooter($form)) {
+            return true;
+        }
+
+        if (self::formRequiresLabAtmosphere($form)) {
+            return self::isAtmosphereComplete($jobOrder, $form, $sample);
+        }
+
+        if (self::formRequiresTestReportOnly($form)) {
+            return self::isTestReportComplete($jobOrder, $form, $sample);
+        }
+
+        return true;
     }
 
     /**

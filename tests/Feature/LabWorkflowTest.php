@@ -771,6 +771,7 @@ class LabWorkflowTest extends TestCase
             ->assertSessionHasErrors('job_order');
 
         $job->refresh();
+        $this->seedMicroTestReportNumbers($job);
         $lines = $job->analyses()->with('assignee')->get();
 
         foreach ($lines as $line) {

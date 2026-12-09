@@ -93,6 +93,10 @@ class FieldValueResolver
             $this->putDwLabConditionsBag($bag, $form?->form_code, $jobOrder, $focusSample);
         }
 
+        if (in_array($form?->form_code, ['LSP-7.8-FO4', 'LSP-7.8-FO5'], true)) {
+            $this->putMicroTestReportBag($bag, $form?->form_code, $jobOrder, $focusSample);
+        }
+
         if ($orderedAnalyses !== null) {
             $ordered = $orderedAnalyses->values();
         } elseif ($form && DynamicTestMatrix::formUsesMatrix($form, $revision)) {
@@ -356,6 +360,31 @@ class FieldValueResolver
         } elseif ($formCode === 'LSP-7.8-FO3') {
             $bag['fo3_lab_conditions'] = $text;
             $bag['fo3_form_meta'] = ResultFooter::composeFo3FormMeta($testReportNo);
+        }
+    }
+
+    /**
+     * FO4 / FO5 Test Report # bag keys — number only (MIC prefix is printed on the PDF).
+     *
+     * @param  array<string, mixed>  $bag
+     */
+    private function putMicroTestReportBag(
+        array &$bag,
+        ?string $formCode,
+        ?JobOrder $jobOrder = null,
+        ?\App\Models\Sample $focusSample = null,
+    ): void {
+        $form = $formCode !== null
+            ? new \App\Models\ControlledForm(['form_code' => $formCode])
+            : null;
+        $storedRoot = is_array($jobOrder?->result_footer) ? $jobOrder->result_footer : [];
+        $footer = ResultFooter::bucketForSheet($storedRoot, $focusSample?->id, $form);
+        $number = trim((string) ($footer['test_report_no'] ?? ''));
+
+        if ($formCode === 'LSP-7.8-FO4') {
+            $bag['fo4_test_report_no'] = $number !== '' ? $number : null;
+        } elseif ($formCode === 'LSP-7.8-FO5') {
+            $bag['fo5_test_report_no'] = $number !== '' ? $number : null;
         }
     }
 

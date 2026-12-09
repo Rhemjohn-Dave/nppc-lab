@@ -550,6 +550,7 @@ export default function AnalystIndex({
         if (
             footer?.can_edit &&
             ((footer.requires_atmosphere && !footer.atmosphere_complete) ||
+                (footer.requires_test_report && !footer.test_report_complete) ||
                 (footer.requires_field_data && !footer.field_data_complete))
         ) {
             setFooterError(null);
@@ -1363,6 +1364,17 @@ export default function AnalystIndex({
         ) {
             setSendGateError(
                 'Enter lab temperature and humidity (Lab conditions) before Send to Head.',
+            );
+
+            return;
+        }
+
+        if (
+            sheetFooter?.requires_test_report &&
+            !sheetFooter.test_report_complete
+        ) {
+            setSendGateError(
+                'Enter the Test Report # (Lab conditions) before Send to Head.',
             );
 
             return;

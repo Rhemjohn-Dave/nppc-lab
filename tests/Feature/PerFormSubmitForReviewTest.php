@@ -92,6 +92,14 @@ class PerFormSubmitForReviewTest extends TestCase
         $this->assertNotNull($microReport?->controlledForm);
         $microFormId = (int) $microReport->controlledForm->id;
 
+        $this->actingAs($microAnalyst)
+            ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $sample->id,
+                'form_id' => $microFormId,
+                'test_report_no' => 'MIC-1',
+            ])
+            ->assertOk();
+
         foreach ($microLines as $line) {
             $this->actingAs($microAnalyst)
                 ->post("/analyst/tasks/{$line->id}/complete", $this->completeResultPayload([
@@ -334,6 +342,15 @@ class PerFormSubmitForReviewTest extends TestCase
 
         $this->assertNotNull($wwLine);
 
+        $fo4 = \App\Models\ControlledForm::query()->where('form_code', 'LSP-7.8-FO4')->firstOrFail();
+        $this->actingAs($microAnalyst)
+            ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $sample->id,
+                'form_id' => $fo4->id,
+                'test_report_no' => 'MIC-MIX-1',
+            ])
+            ->assertOk();
+
         foreach ($microLines as $line) {
             $this->actingAs($microAnalyst)
                 ->post("/analyst/tasks/{$line->id}/complete", $this->completeResultPayload([
@@ -343,8 +360,11 @@ class PerFormSubmitForReviewTest extends TestCase
                 ->assertRedirect();
         }
 
+        $fo2 = \App\Models\ControlledForm::query()->where('form_code', 'LSP-7.8-FO2')->firstOrFail();
         $this->actingAs($wwAnalyst)
             ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $sample->id,
+                'form_id' => $fo2->id,
                 'temperature_c' => '25',
                 'humidity_pct' => '55',
                 'test_report_no' => 'TR-MIX-1',

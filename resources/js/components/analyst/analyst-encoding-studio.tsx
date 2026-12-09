@@ -194,6 +194,12 @@ export default function AnalystEncodingStudio({
     const requiresAtmosphere = Boolean(
         activeSheetFooter?.requires_atmosphere,
     );
+    const testReportComplete = Boolean(
+        activeSheetFooter?.test_report_complete ?? true,
+    );
+    const requiresTestReport = Boolean(
+        activeSheetFooter?.requires_test_report,
+    );
     const fieldDataComplete = Boolean(
         activeSheetFooter?.field_data_complete ?? true,
     );
@@ -202,6 +208,7 @@ export default function AnalystEncodingStudio({
     );
     const encodeBlockedByLabConditions =
         (requiresAtmosphere && !atmosphereComplete) ||
+        (requiresTestReport && !testReportComplete) ||
         (requiresFieldData && !fieldDataComplete);
     const canEditSignatories = Boolean(
         consolidation?.signatory?.can_edit ||
@@ -642,6 +649,10 @@ export default function AnalystEncodingStudio({
                                                     !atmosphereComplete
                                                         ? 'Enter temperature, humidity, and Test Report #'
                                                         : null}
+                                                    {requiresTestReport &&
+                                                    !testReportComplete
+                                                        ? 'Enter the Test Report #'
+                                                        : null}
                                                     {requiresAtmosphere &&
                                                     !atmosphereComplete &&
                                                     requiresFieldData &&
@@ -651,6 +662,10 @@ export default function AnalystEncodingStudio({
                                                     {!(
                                                         requiresAtmosphere &&
                                                         !atmosphereComplete
+                                                    ) &&
+                                                    !(
+                                                        requiresTestReport &&
+                                                        !testReportComplete
                                                     ) &&
                                                     requiresFieldData &&
                                                     !fieldDataComplete

@@ -135,8 +135,10 @@ export type ResultFooterConfig = {
     form_id?: number | null;
     form_code?: string | null;
     requires_atmosphere?: boolean;
+    requires_test_report?: boolean;
     requires_field_data?: boolean;
     atmosphere_complete?: boolean;
+    test_report_complete?: boolean;
     field_data_complete?: boolean;
     show_notes_fields?: boolean;
     show_field_data?: boolean;
