@@ -7,6 +7,7 @@ use App\Models\AnalysisType;
 use App\Models\JobOrder;
 use App\Models\User;
 use App\Notifications\JobOrderJoApproved;
+use App\Notifications\JobOrderPendingJoApproval;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Notification;
 use Tests\TestCase;
@@ -22,6 +23,9 @@ class JoApprovalPricingLoopTest extends TestCase
 
         $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
         $head = User::where('email', 'head@nppc.local')->firstOrFail();
+        $admin = User::where('email', 'admin@nppc.local')->firstOrFail();
+        $analyst = User::where('email', 'analyst@nppc.local')->firstOrFail();
+        $head->assignRole('analyst');
         $type = AnalysisType::query()->where('code', 'WW-08')->firstOrFail();
 
         $this->post('/intake/job-orders', [
@@ -29,7 +33,7 @@ class JoApprovalPricingLoopTest extends TestCase
             'customer_email' => 'loop@example.com',
             'customer_contact' => '09170000000',
             'samples' => [
-                ['description' => 'Loop sample', 'matrix' => 'Liquid'],
+                ['description' => 'Wastewater', 'matrix' => 'Liquid', 'classification' => 'Wastewater'],
             ],
             'analysis_type_ids' => [$type->id],
         ])->assertRedirect();
@@ -51,8 +55,17 @@ class JoApprovalPricingLoopTest extends TestCase
         $job->refresh();
         $this->assertSame(JobOrderStatus::PendingJoApproval, $job->status);
         $this->assertNull($job->jo_approved_at);
+        $this->assertTrue($head->hasAllRoles(['head_analysis', 'analyst']));
 
-        Notification::assertNothingSent();
+        Notification::assertSentToTimes($head, JobOrderPendingJoApproval::class, 1);
+        Notification::assertSentTo($admin, JobOrderPendingJoApproval::class);
+        Notification::assertNotSentTo($analyst, JobOrderPendingJoApproval::class);
+        Notification::assertSentTo($head, JobOrderPendingJoApproval::class, function (JobOrderPendingJoApproval $notification) use ($head, $job): bool {
+            $payload = $notification->toArray($head);
+
+            return ($payload['type'] ?? null) === 'job_order_pending_jo_approval'
+                && ($payload['href'] ?? null) === '/head/'.$job->id.'?view=jo';
+        });
 
         $this->actingAs($head)
             ->get('/head/jo?tab=pending')
@@ -120,7 +133,7 @@ class JoApprovalPricingLoopTest extends TestCase
             'customer_name' => 'Pending Reprice',
             'customer_email' => 'pending-reprice@example.com',
             'samples' => [
-                ['description' => 'Sample', 'matrix' => 'Liquid'],
+                ['description' => 'Wastewater', 'matrix' => 'Liquid', 'classification' => 'Wastewater'],
             ],
             'analysis_type_ids' => [$type->id],
         ])->assertRedirect();

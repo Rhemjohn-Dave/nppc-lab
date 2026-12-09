@@ -17,7 +17,7 @@ class NotificationCorrectnessTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_receive_assigns_without_task_assigned_notification(): void
+    public function test_receive_notifies_each_assigned_analyst_once_including_dual_role(): void
     {
         $this->seed();
 
@@ -25,14 +25,45 @@ class NotificationCorrectnessTest extends TestCase
 
         $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
         $analyst = User::where('email', 'analyst@nppc.local')->firstOrFail();
+        $headOnly = User::where('email', 'head@nppc.local')->firstOrFail();
         $type = AnalysisType::query()->where('code', 'WW-08')->firstOrFail();
+        $otherType = AnalysisType::query()->where('is_active', true)->whereKeyNot($type->id)->firstOrFail();
 
-        $job = $this->intakePriceApproveReceive($receiving, [$type->id], 'Suggest Customer', 'suggest@example.com');
+        $dual = User::factory()->create([
+            'name' => 'Head Analyst',
+            'email' => 'head.analyst@nppc.local',
+        ]);
+        $dual->assignRole(['head_analysis', 'analyst']);
+        $dual->analysisTypes()->sync([$type->id, $otherType->id]);
+
+        $unassigned = User::factory()->create([
+            'name' => 'Unassigned Analyst',
+            'email' => 'unassigned.analyst@nppc.local',
+        ]);
+        $unassigned->assignRole('analyst');
+
+        $job = $this->intakePriceApproveReceive(
+            $receiving,
+            [$type->id, $otherType->id],
+            'Suggest Customer',
+            'suggest@example.com',
+        );
         $line = $job->analyses()->firstOrFail();
 
-        Notification::assertNotSentTo($analyst, TaskAssigned::class);
+        Notification::assertSentToTimes($analyst, TaskAssigned::class, 1);
+        Notification::assertSentToTimes($dual, TaskAssigned::class, 1);
+        Notification::assertSentTo($dual, TaskAssigned::class, function (TaskAssigned $notification) use ($dual): bool {
+            $payload = $notification->toArray($dual);
+
+            return str_contains((string) ($payload['message'] ?? ''), 'sent to analysts')
+                && str_contains((string) ($payload['message'] ?? ''), 'ready to encode')
+                && ($payload['href'] ?? null) === '/analyst?job='.$notification->jobOrder->id;
+        });
+        Notification::assertNotSentTo($headOnly, TaskAssigned::class);
+        Notification::assertNotSentTo($unassigned, TaskAssigned::class);
         $this->assertNull($line->assigned_to);
         $this->assertTrue($analyst->analysisTypes()->where('analysis_types.id', $type->id)->exists());
+        $this->assertTrue($dual->hasAllRoles(['head_analysis', 'analyst']));
     }
 
     public function test_return_sends_analysis_returned_not_task_assigned(): void

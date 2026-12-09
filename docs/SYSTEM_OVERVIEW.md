@@ -460,13 +460,13 @@ Resolve order in `AnalysisResultReportResolver`: package-bound active form first
 Creates job order, samples, analyses for selected tests only, optional `job_order_packages` rows (with `selected_type_ids` / `waived_type_ids` when package members are unchecked), `Customer::rememberFromIntake()`. Status `draft_submitted`. Queues `RequestReceivedMail` (reference no., sample count, requested tests — no prices) via `CustomerEmailService`.
 
 ### 2. Pricing
-Receiving updates line prices. Before JO approval, Receiving may add/remove packages and catalog tests (`POST/DELETE /receiving/{job}/analyses/...`); new analyses appear in `collapsedBillingLines` / `bill_param_*` on the next JO print. Status `pending_jo_approval`. First pricing save also stamps `received_at` / `received_by` (JO **Received by** date — samples already on hand).
+Receiving updates line prices. Before JO approval, Receiving may add/remove packages and catalog tests (`POST/DELETE /receiving/{job}/analyses/...`); new analyses appear in `collapsedBillingLines` / `bill_param_*` on the next JO print. Status `pending_jo_approval`. The first save that queues Head approval notifies every `head_analysis` user (including someone who is also an analyst) and admins via `JobOrderPendingJoApproval`; a later price edit while still awaiting approval does not send it again. First pricing save also stamps `received_at` / `received_by` (JO **Received by** date — samples already on hand).
 
 ### 3. Head JO approval
 `JobOrderService::approveJobOrder()`. Status `jo_approved`. `jo_approved_at` / `jo_approved_by` set. Notifies Receiving (and admin) via `JobOrderJoApproved`. Unlocks JO print and send to analysts.
 
 ### 4. Send to analysts (code: `receive`)
-UI label **Send to analysts**. Marks each line Assigned when the type has Admin → Assignments qualifiers (`assigned_to` null until encode) and sets status `in_analysis`. Does **not** overwrite `received_at` if already stamped at pricing (fallback only if null). Only allowed from `jo_approved`.
+UI label **Send to analysts**. Marks each line Assigned when the type has Admin → Assignments qualifiers (`assigned_to` null until encode) and sets status `in_analysis`. Each person on that matrix for at least one test on the job gets one `TaskAssigned` bell item (a Head who is also an analyst is included when they qualify). Does **not** overwrite `received_at` if already stamped at pricing (fallback only if null). Only allowed from `jo_approved`.
 
 ### 5. Encode
 Line statuses: pending → assigned → in_progress → completed (or returned). Queue visibility follows Admin → Assignments only; draft/complete takes ownership and emits `LabQueueUpdated` for analyst boards.

@@ -16,9 +16,11 @@ use App\Models\Sample;
 use App\Models\User;
 use App\Notifications\AnalysisReturned;
 use App\Notifications\JobOrderJoApproved;
+use App\Notifications\JobOrderPendingJoApproval;
 use App\Notifications\JobOrderPendingReview;
 use App\Notifications\JobOrderSubmitted;
 use App\Notifications\ResultsReleased;
+use App\Notifications\TaskAssigned;
 use App\Support\AnalysisResultReport;
 use App\Support\OfficialAnalysisCatalog;
 use App\Support\ResultFooter;
@@ -647,6 +649,12 @@ class JobOrderService
             LabQueueUpdated::SCOPE_RECEIVING,
             LabQueueUpdated::SCOPE_HEAD,
         ], $jobOrder->id);
+
+        if ($queuedForApproval) {
+            User::role(['head_analysis', 'admin'])->get()->each(
+                fn (User $user) => $user->notify(new JobOrderPendingJoApproval($jobOrder))
+            );
+        }
 
         $outcome = match (true) {
             $queuedForApproval => 'queued_for_approval',
@@ -1496,7 +1504,57 @@ class JobOrderService
             LabQueueUpdated::SCOPE_ANALYST,
         ], $jobOrder->id);
 
+        $this->notifyAnalystsOfReceivedJob($jobOrder);
+
         return $jobOrder;
+    }
+
+    /**
+     * One bell item per person on the assignment matrix for this job.
+     * A Head who is also an analyst is included when they qualify for a test.
+     */
+    private function notifyAnalystsOfReceivedJob(JobOrder $jobOrder): void
+    {
+        $jobOrder->loadMissing('analyses');
+
+        $typeIds = $jobOrder->analyses
+            ->pluck('analysis_type_id')
+            ->filter()
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        if ($typeIds->isEmpty()) {
+            return;
+        }
+
+        $analysts = User::query()
+            ->whereHas(
+                'analysisTypes',
+                fn ($query) => $query->whereIn('analysis_types.id', $typeIds->all()),
+            )
+            ->with([
+                'analysisTypes' => fn ($query) => $query->whereIn('analysis_types.id', $typeIds->all()),
+            ])
+            ->get();
+
+        foreach ($analysts as $analyst) {
+            $qualifiedIds = $analyst->analysisTypes
+                ->pluck('id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+
+            $line = $jobOrder->analyses->first(
+                fn (JobOrderAnalysis $analysis): bool => $analysis->analysis_type_id !== null
+                    && in_array((int) $analysis->analysis_type_id, $qualifiedIds, true),
+            );
+
+            if (! $line instanceof JobOrderAnalysis) {
+                continue;
+            }
+
+            $analyst->notify(new TaskAssigned($jobOrder, $line));
+        }
     }
 
     /**
