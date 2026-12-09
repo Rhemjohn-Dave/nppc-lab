@@ -82,6 +82,7 @@ export type AnalystTask = {
         reference_no: string;
         customer_name: string;
         company_name?: string | null;
+        can_edit_client_facility?: boolean;
         classification?: string | null;
         sampling_site?: string | null;
         sample_storage_temp?: string | null;

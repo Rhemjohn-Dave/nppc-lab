@@ -381,7 +381,8 @@ export default function AnalystQueuePanel({
                                                 </td>
                                                 <td className="px-4 py-4 align-top">
                                                     <p className="font-semibold text-slate-900">
-                                                        {job.customer_name}
+                                                        {job.company_name?.trim() ||
+                                                            job.customer_name}
                                                     </p>
                                                     <p className="mt-0.5 max-w-xs truncate text-[11px] text-slate-500">
                                                         {jobMetaLine(job)}

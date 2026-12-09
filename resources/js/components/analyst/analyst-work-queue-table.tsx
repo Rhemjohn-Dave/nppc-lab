@@ -311,7 +311,8 @@ export default function AnalystWorkQueueTable({
                                         </td>
                                         <td className="max-w-[16rem] px-2.5 py-1 align-middle">
                                             <p className="truncate text-slate-800">
-                                                {job.customer_name}
+                                                {job.company_name?.trim() ||
+                                                    job.customer_name}
                                             </p>
                                             <p className="truncate text-xs text-muted-foreground">
                                                 {jobMetaLine(job)}

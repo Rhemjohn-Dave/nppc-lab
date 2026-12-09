@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\JobOrderAnalysisStatus;
 use App\Enums\JobOrderStatus;
 use App\Models\ControlledFormRevision;
+use App\Models\Customer;
 use App\Models\JobOrder;
 use App\Models\JobOrderAnalysis;
 use App\Models\Sample;
@@ -26,6 +27,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
@@ -296,7 +298,20 @@ class AnalystController extends Controller
                 }
             }
 
-            $tasks = $tasks->map(function (JobOrderAnalysis $task) use ($user, $qualifiedTypeIds, $reportByTaskId, $editableSampleIds) {
+            $canEditClientFacilityByJobId = [];
+            foreach ($tasks->groupBy('job_order_id') as $jobOrderId => $jobTasks) {
+                $job = $jobTasks->first()?->jobOrder;
+                if (! $job instanceof JobOrder) {
+                    continue;
+                }
+                $canEditClientFacilityByJobId[(int) $jobOrderId] = $this->userCanEditClientFacility(
+                    $user,
+                    $job,
+                    $qualifiedTypeIds,
+                );
+            }
+
+            $tasks = $tasks->map(function (JobOrderAnalysis $task) use ($user, $qualifiedTypeIds, $reportByTaskId, $editableSampleIds, $canEditClientFacilityByJobId) {
                 $canWork = $this->userCanWorkLine($user, $task, $qualifiedTypeIds);
                 $isMine = $canWork;
 
@@ -400,6 +415,7 @@ class AnalystController extends Controller
                         'reference_no' => $task->jobOrder->reference_no,
                         'customer_name' => $task->jobOrder->customer_name,
                         'company_name' => $task->jobOrder->company_name,
+                        'can_edit_client_facility' => (bool) ($canEditClientFacilityByJobId[(int) $task->jobOrder->id] ?? false),
                         'classification' => $task->jobOrder->classification,
                         'sampling_site' => $task->jobOrder->sampling_site,
                         'sample_storage_temp' => $task->jobOrder->sample_storage_temp,
@@ -469,6 +485,65 @@ class AnalystController extends Controller
         $sample->update([
             'description' => $description !== '' ? $description : null,
         ]);
+
+        return $this->redirectToAnalystReferer($request);
+    }
+
+    public function updateClientFacility(Request $request, JobOrder $jobOrder): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user !== null, 403);
+
+        $jobOrder->loadMissing(['samples', 'analyses']);
+        abort_unless(
+            $jobOrder->analyses->contains(
+                fn (JobOrderAnalysis $line): bool => $this->userCanWorkLine($user, $line),
+            ),
+            403,
+        );
+
+        if (
+            $jobOrder->status === JobOrderStatus::ReadyForPickup
+            || $jobOrder->samples->contains(fn (Sample $sample): bool => $sample->released_at !== null)
+        ) {
+            abort(422, 'Released job orders cannot change Client / facility.');
+        }
+
+        $data = $request->validate([
+            'company_name' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        $companyName = filled($data['company_name'] ?? null)
+            ? trim((string) $data['company_name'])
+            : null;
+        if ($companyName === '') {
+            $companyName = null;
+        }
+
+        $identity = [
+            'email' => $jobOrder->customer_email,
+            'contact' => $jobOrder->customer_contact,
+        ];
+
+        DB::transaction(function () use ($jobOrder, $companyName, $identity): void {
+            $jobOrder->update([
+                'company_name' => $companyName,
+            ]);
+
+            Customer::rememberFromIntake([
+                'customer_name' => $jobOrder->customer_name,
+                'customer_email' => $jobOrder->customer_email,
+                'customer_contact' => $jobOrder->customer_contact,
+                'customer_address' => $jobOrder->customer_address,
+                'company_name' => $companyName,
+                'ownership_type' => $jobOrder->ownership_type,
+            ]);
+
+            Customer::syncSnapshotToOpenJobOrders(
+                ['company_name' => $companyName],
+                $identity,
+            );
+        });
 
         return $this->redirectToAnalystReferer($request);
     }
@@ -1587,6 +1662,28 @@ class AnalystController extends Controller
 
         return $sample->analyses->contains(
             fn (JobOrderAnalysis $line): bool => $this->userCanWorkLine($user, $line),
+        );
+    }
+
+    /**
+     * JO-wide Client / facility (company_name) while no sample is released.
+     *
+     * @param  list<int>|null  $qualifiedTypeIds
+     */
+    private function userCanEditClientFacility(User $user, JobOrder $jobOrder, ?array $qualifiedTypeIds = null): bool
+    {
+        if ($jobOrder->status === JobOrderStatus::ReadyForPickup) {
+            return false;
+        }
+
+        $jobOrder->loadMissing(['samples', 'analyses']);
+
+        if ($jobOrder->samples->contains(fn (Sample $sample): bool => $sample->released_at !== null)) {
+            return false;
+        }
+
+        return $jobOrder->analyses->contains(
+            fn (JobOrderAnalysis $line): bool => $this->userCanWorkLine($user, $line, $qualifiedTypeIds),
         );
     }
 

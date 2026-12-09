@@ -1,3 +1,4 @@
+import ClientFacilityEditor from '@/components/analyst/client-facility-editor';
 import ReportDateEditor from '@/components/analyst/report-date-editor';
 import ResultFactEditor from '@/components/analyst/result-fact-editor';
 import SampleDescriptionEditor from '@/components/analyst/sample-description-editor';
@@ -111,9 +112,11 @@ export default function EncodingContextRail({
                             </p>
                         )}
                     </div>
-                    <IdentityTile
-                        label="Client / facility"
-                        value={job.company_name || job.customer_name}
+                    <ClientFacilityEditor
+                        jobId={job.id}
+                        companyName={job.company_name}
+                        customerName={job.customer_name}
+                        canEdit={Boolean(job.can_edit_client_facility)}
                     />
                     {job.sample_storage_temp ? (
                         <IdentityTile

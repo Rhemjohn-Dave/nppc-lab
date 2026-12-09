@@ -70,8 +70,10 @@ export default function AnalystJobSheet({
                         {job.reference_no}
                     </SheetTitle>
                     <SheetDescription className="text-sm text-slate-700">
-                        {job.customer_name}
-                        {job.company_name ? ` · ${job.company_name}` : ''}
+                        {job.company_name?.trim() || job.customer_name}
+                        {job.company_name?.trim() && job.customer_name
+                            ? ` · ${job.customer_name}`
+                            : ''}
                     </SheetDescription>
                     <div className="flex flex-wrap items-center gap-2 pt-0.5">
                         <AnalystStatusBadge

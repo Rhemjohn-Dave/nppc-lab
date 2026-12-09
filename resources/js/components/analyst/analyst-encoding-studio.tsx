@@ -478,7 +478,9 @@ export default function AnalystEncodingStudio({
                 referenceNo={job.reference_no}
                 classification={job.classification}
                 sampleLabel={sampleLabel}
-                customerName={job.customer_name}
+                customerName={
+                    job.company_name?.trim() || job.customer_name
+                }
                 statusLabel={job.status_label}
                 receivedAt={job.received_at}
                 queuePendingCount={queuePendingCount}
