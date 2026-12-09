@@ -439,6 +439,12 @@ class AnalystController extends Controller
                                 'released' => $sample->released_at !== null,
                                 'can_edit_description' => isset($editableSampleIds[(int) $sample->id]),
                                 'description_choices' => $this->sampleDescriptionChoices($sample->description),
+                                'default_description' => str_contains(
+                                    mb_strtolower((string) ($task->jobOrder->field_data ?? '')),
+                                    'sterile bottle',
+                                )
+                                    ? 'Water in sterile bottle'
+                                    : null,
                             ];
                         })->values()->all(),
                     ],
@@ -477,14 +483,24 @@ class AnalystController extends Controller
         $choices = $this->sampleDescriptionChoices($sample->description);
         $data = $request->validate([
             'description' => $choices === null
-                ? ['nullable', 'string', 'max:255']
-                : ['required', 'string', Rule::in($choices)],
+                ? ['sometimes', 'nullable', 'string', 'max:255']
+                : ['sometimes', 'required', 'string', Rule::in($choices)],
+            'sample_code' => ['sometimes', 'nullable', 'string', 'max:100'],
         ]);
 
-        $description = trim((string) ($data['description'] ?? ''));
-        $sample->update([
-            'description' => $description !== '' ? $description : null,
-        ]);
+        $updates = [];
+        if (array_key_exists('description', $data)) {
+            $description = trim((string) ($data['description'] ?? ''));
+            $updates['description'] = $description !== '' ? $description : null;
+        }
+        if (array_key_exists('sample_code', $data)) {
+            $sampleCode = trim((string) ($data['sample_code'] ?? ''));
+            $updates['sample_code'] = $sampleCode !== '' ? $sampleCode : null;
+        }
+
+        if ($updates !== []) {
+            $sample->update($updates);
+        }
 
         return $this->redirectToAnalystReferer($request);
     }
@@ -861,6 +877,7 @@ class AnalystController extends Controller
             $inlinePdf,
             $resolved->fillMode(),
             [
+                'can_print' => $resolved->canPreview(),
                 ...$this->signatoryManifestExtra(
                     $jobOrder,
                     $resolved,
@@ -929,6 +946,7 @@ class AnalystController extends Controller
             $inlinePdf,
             $resolved->fillMode(),
             [
+                'can_print' => $resolved->canPreview(),
                 ...$this->signatoryManifestExtra(
                     $jobOrder,
                     $resolved,
@@ -1543,15 +1561,17 @@ class AnalystController extends Controller
             return [];
         }
 
-        $extra = [
-            'signatory' => ResultSignatories::manifestPayload(
+        $extra = [];
+
+        if (ResultSignatories::formRequiresSignatories($resolved->controlledForm)) {
+            $extra['signatory'] = ResultSignatories::manifestPayload(
                 $jobOrder,
                 $resolved->controlledForm,
                 $saveUrl,
                 $resolved->analyses,
                 $resolved->sampleId,
-            ),
-        ];
+            );
+        }
 
         if (ResultFooter::formSupportsFooter($resolved->controlledForm)) {
             $footerSample = $resolved->sampleId

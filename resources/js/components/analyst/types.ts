@@ -9,6 +9,8 @@ export type SampleSummary = {
     can_edit_description?: boolean;
     /** Wastewater / River water / Abstracted water, or omitted for free text. */
     description_choices?: string[] | null;
+    /** Default description shown when sample.description is blank (e.g. "Water in sterile bottle"). */
+    default_description?: string | null;
 };
 
 export type ResultFact = {

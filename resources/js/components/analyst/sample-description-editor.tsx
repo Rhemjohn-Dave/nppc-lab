@@ -28,8 +28,10 @@ export default function SampleDescriptionEditor({
     const canEdit = Boolean(sample.can_edit_description && sample.id);
     const [editing, setEditing] = useState(false);
     const savedDescription = sample.description?.trim() ?? '';
+    const defaultDescription = sample.default_description?.trim() ?? '';
     const sampleCode = sample.sample_code?.trim() ?? '';
-    const printed = savedDescription || (choices ? '' : sampleCode);
+    const printed =
+        savedDescription || (choices ? '' : defaultDescription || sampleCode);
     const form = useForm({
         description: printed,
     });
@@ -40,7 +42,7 @@ export default function SampleDescriptionEditor({
         form.clearErrors();
         // Reset when the saved description changes after a successful save.
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [sample.id, sample.description, sample.sample_code]);
+    }, [sample.id, sample.description, sample.default_description, sample.sample_code]);
 
     const shown = printed || fallback;
 

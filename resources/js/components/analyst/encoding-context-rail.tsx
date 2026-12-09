@@ -1,6 +1,7 @@
 import ClientFacilityEditor from '@/components/analyst/client-facility-editor';
 import ReportDateEditor from '@/components/analyst/report-date-editor';
 import ResultFactEditor from '@/components/analyst/result-fact-editor';
+import SampleCodeEditor from '@/components/analyst/sample-code-editor';
 import SampleDescriptionEditor from '@/components/analyst/sample-description-editor';
 import type { AnalystTask, SampleSummary } from '@/components/analyst/types';
 import { cn } from '@/lib/utils';
@@ -92,6 +93,25 @@ export default function EncodingContextRail({
                         <IdentityTile label="Control code" value={controlCode} />
                         <IdentityTile label="Matrix" value={matrix} />
                     </div>
+                    {sample ? (
+                        <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 px-3 py-2">
+                            <span className="block text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
+                                Sample code
+                            </span>
+                            {sample.can_edit_description ? (
+                                <div className="mt-0.5 text-[13px] font-semibold text-slate-900">
+                                    <SampleCodeEditor
+                                        jobId={job.id}
+                                        sample={sample}
+                                    />
+                                </div>
+                            ) : (
+                                <p className="mt-0.5 break-words font-mono text-[13px] leading-snug font-semibold text-slate-900">
+                                    {sample.sample_code?.trim() || '—'}
+                                </p>
+                            )}
+                        </div>
+                    ) : null}
                     <div className="rounded-lg border border-slate-200/80 bg-slate-50/80 px-3 py-2">
                         <span className="block text-[10px] font-semibold tracking-wider text-slate-500 uppercase">
                             Sample description

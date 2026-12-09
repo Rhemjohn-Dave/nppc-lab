@@ -35,6 +35,16 @@ class ReportDateTest extends TestCase
         );
     }
 
+    public function test_add_working_days_including_saturday_skips_only_sunday(): void
+    {
+        $from = Carbon::parse('2026-07-23', 'Asia/Manila')->startOfDay(); // Thursday
+        // +4 Mon–Sat: Fri24 Sat25 (skip Sun26) Mon27 Tue28
+        $this->assertSame(
+            '2026-07-28',
+            WorkingDays::addWorkingDaysIncludingSaturday($from, 4)->toDateString(),
+        );
+    }
+
     #[DataProvider('formRuleProvider')]
     public function test_rule_for_form_codes(string $code, string $mode, int $days): void
     {
@@ -54,8 +64,8 @@ class ReportDateTest extends TestCase
             'fo2' => ['LSP-7.8-FO2', 'calendar', 7],
             'fo2a' => ['LSP-7.8-FO2A', 'calendar', 7],
             'fo2b' => ['LSP-7.8-FO2B', 'calendar', 7],
-            'fo4' => ['LSP-7.8-FO4', 'calendar', 4],
-            'fo5' => ['LSP-7.8-FO5', 'calendar', 4],
+            'fo4' => ['LSP-7.8-FO4', 'working_with_saturday', 4],
+            'fo5' => ['LSP-7.8-FO5', 'working_with_saturday', 4],
             'fo3' => ['LSP-7.8-FO3', 'working', 7],
             'fo37' => ['LSP-7.8-FO37', 'working', 7],
             'other' => ['LSP-7.8-FO26', 'calendar', 7],

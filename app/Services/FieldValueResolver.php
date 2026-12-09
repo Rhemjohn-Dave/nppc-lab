@@ -161,6 +161,22 @@ class FieldValueResolver
             }
         }
 
+        // FO5 Sample Code must strictly be the sample's sample_code (never fall back to description / sterile-bottle text).
+        // FO5 Sample Description uses the sample's saved description (editable by the analyst), or defaults to
+        // "Water in sterile bottle" when the Potability sterile bottle option is checked on the JO.
+        if (($form?->form_code ?? null) === 'LSP-7.8-FO5') {
+            $fo5Sample = $focusSample ?? $jobOrder->samples->first();
+            $fo5Code = trim((string) ($fo5Sample?->sample_code ?? ''));
+            $bag['results.sample_code'] = $fo5Code !== '' ? $fo5Code : null;
+
+            $fo5Desc = trim((string) ($fo5Sample?->description ?? ''));
+            if ($fo5Desc !== '') {
+                $bag['results.sample_description'] = $fo5Desc;
+            } elseif ($bag['potability_sterile']) {
+                $bag['results.sample_description'] = 'Water in sterile bottle';
+            }
+        }
+
         $this->putReportDatesBag($bag, $jobOrder, $form, $focusSample);
         $this->putResultAnalystBag($bag, $jobOrder, $form, $ordered);
         $bag['results.test_requested'] = $this->testRequestedNames($jobOrder, $form);

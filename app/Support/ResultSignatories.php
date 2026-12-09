@@ -153,12 +153,24 @@ class ResultSignatories
     /**
      * @param  Collection<int, ControlledForm|null>|iterable<int, ControlledForm|null>  $forms
      */
+    /**
+     * FO4 and FO5 already have their signatories printed on the official PDF,
+     * so analysts do not need to confirm or edit signatories for those forms.
+     */
+    public static function formRequiresSignatories(?ControlledForm $form): bool
+    {
+        return ! in_array($form?->form_code, ['LSP-7.8-FO4', 'LSP-7.8-FO5'], true);
+    }
+
     public static function missingFormCodes(?array $stored, iterable $forms): array
     {
         $missing = [];
 
         foreach ($forms as $form) {
             if (! $form instanceof ControlledForm) {
+                continue;
+            }
+            if (! self::formRequiresSignatories($form)) {
                 continue;
             }
             $code = (string) ($form->form_code ?? '');

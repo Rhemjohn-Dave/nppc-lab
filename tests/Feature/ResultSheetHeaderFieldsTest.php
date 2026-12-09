@@ -562,6 +562,57 @@ class ResultSheetHeaderFieldsTest extends TestCase
         $this->assertSame($job->reference_no, $bag['results.control_no']);
     }
 
+    public function test_fo5_sample_code_never_uses_sterile_bottle_and_description_is_editable(): void
+    {
+        $this->seed();
+
+        $package = AnalysisPackage::query()->where('code', 'PKG-DW-BACT')->firstOrFail();
+        $form = ControlledForm::query()->where('form_code', 'LSP-7.8-FO5')->firstOrFail();
+        $revision = $form->activeRevision()->firstOrFail();
+        $revision->setRelation('fields', collect());
+
+        $this->post('/intake/job-orders', [
+            'customer_name' => 'FO5 Potability Customer',
+            'customer_email' => 'fo5-potability@example.com',
+            'classification' => 'Potability',
+            'field_data' => 'Water in sterile bottle',
+            'samples' => [
+                [
+                    'sample_code' => 'DW-12',
+                    'description' => '',
+                    'matrix' => 'Liquid',
+                ],
+                [
+                    'sample_code' => '',
+                    'description' => 'Water in sterile bottle',
+                    'matrix' => 'Liquid',
+                ],
+            ],
+            'package_ids' => [$package->id],
+        ])->assertRedirect();
+
+        $job = JobOrder::query()->with(['samples', 'analyses.analysisType'])->latest('id')->firstOrFail();
+        $firstSample = $job->samples[0];
+        $secondSample = $job->samples[1];
+        $resolver = app(FieldValueResolver::class);
+
+        // Sample with sample_code and blank description: code stays DW-12, description defaults to Water in sterile bottle.
+        $bag1 = $resolver->forResult($revision, $job, null, $form, $firstSample);
+        $this->assertSame('DW-12', $bag1['results.sample_code']);
+        $this->assertSame('Water in sterile bottle', $bag1['results.sample_description']);
+
+        // Sample with blank sample_code and "Water in sterile bottle" description: sample_code stays null, not sterile bottle text.
+        $bag2 = $resolver->forResult($revision, $job, null, $form, $secondSample);
+        $this->assertNull($bag2['results.sample_code']);
+        $this->assertSame('Water in sterile bottle', $bag2['results.sample_description']);
+
+        // Analyst edits the sample description: FO5 Sample Description prints the edited value, Sample Code stays DW-12.
+        $firstSample->update(['description' => 'Water in sterile bottle (chilled)']);
+        $bag1Edited = $resolver->forResult($revision, $job->fresh(['samples', 'analyses.analysisType']), null, $form, $firstSample->fresh());
+        $this->assertSame('DW-12', $bag1Edited['results.sample_code']);
+        $this->assertSame('Water in sterile bottle (chilled)', $bag1Edited['results.sample_description']);
+    }
+
     public function test_fo4_sample_description_prints_classification(): void
     {
         $this->seed();

@@ -2667,7 +2667,7 @@ class JobOrderService
     {
         $report = $this->accessibleResultReportForUser($job, $user);
         $form = $report?->controlledForm;
-        if ($form === null) {
+        if ($form === null || ! ResultSignatories::formRequiresSignatories($form)) {
             return null;
         }
 
@@ -2807,7 +2807,7 @@ class JobOrderService
                 'print_url' => $previewUrl,
                 'preview_url' => $previewUrl,
                 'samples' => $samplePreviews,
-                'signatory' => $form
+                'signatory' => $form && ResultSignatories::formRequiresSignatories($form)
                     ? ResultSignatories::manifestPayload(
                         $job,
                         $form,

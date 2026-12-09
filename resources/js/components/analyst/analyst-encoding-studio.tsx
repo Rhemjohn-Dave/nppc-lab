@@ -60,6 +60,7 @@ type Props = {
     saveStateLabel: string;
     analysisError?: string | null;
     sendGateError?: string | null;
+    sendSuccessNote?: string | null;
     queuePendingCount?: number;
     focusPosition?: { index: number; total: number } | null;
     canGoPrev?: boolean;
@@ -105,6 +106,7 @@ export default function AnalystEncodingStudio({
     saveStateLabel,
     analysisError,
     sendGateError = null,
+    sendSuccessNote = null,
     queuePendingCount = 0,
     focusPosition = null,
     canGoPrev = false,
@@ -907,6 +909,14 @@ export default function AnalystEncodingStudio({
                                         role="alert"
                                     >
                                         {sendGateError}
+                                    </p>
+                                ) : null}
+                                {sendSuccessNote ? (
+                                    <p
+                                        className="max-w-xs text-right text-[11px] font-medium text-emerald-700"
+                                        role="status"
+                                    >
+                                        {sendSuccessNote}
                                     </p>
                                 ) : null}
                                 {sheetAlreadyAtHead && !canSend ? (

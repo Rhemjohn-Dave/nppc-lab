@@ -236,6 +236,7 @@ export default function AnalystIndex({
     const [footerError, setFooterError] = useState<string | null>(null);
     const [footerSaving, setFooterSaving] = useState(false);
     const [sendGateError, setSendGateError] = useState<string | null>(null);
+    const [sendSuccessNote, setSendSuccessNote] = useState<string | null>(null);
     const { isRefreshing } = useInertiaNavigation();
     const form = useForm({
         performed_at: '',
@@ -1321,13 +1322,37 @@ export default function AnalystIndex({
             return;
         }
 
+        setSendSuccessNote(null);
         router.post(
             `/analyst/job-orders/${jobId}/submit-for-review`,
             {
                 ...(sampleId != null ? { sample_id: sampleId } : {}),
                 ...(formId != null ? { form_id: formId } : {}),
             },
-            { preserveScroll: true },
+            {
+                preserveScroll: true,
+                onSuccess: (page) => {
+                    const flash = (
+                        page.props as { flash?: { success?: string | null } }
+                    ).flash;
+                    setSendGateError(null);
+                    setSendSuccessNote(
+                        flash?.success?.trim() ||
+                            'Sent to Head for review and signature.',
+                    );
+                },
+                onError: (formErrors) => {
+                    const first =
+                        formErrors.job_order ||
+                        formErrors.signatories ||
+                        Object.values(formErrors)[0];
+                    setSendGateError(
+                        typeof first === 'string'
+                            ? first
+                            : 'Could not send to Head. Please check the sample results.',
+                    );
+                },
+            },
         );
     }
 
@@ -1526,10 +1551,18 @@ export default function AnalystIndex({
             },
             {
                 preserveScroll: true,
-                onSuccess: () => {
+                onSuccess: (page) => {
+                    const flash = (
+                        page.props as { flash?: { success?: string | null } }
+                    ).flash;
                     setSubmitSignatoryJobId(null);
                     setSubmitSignatorySampleId(null);
                     setSubmitSignatoryFormId(null);
+                    setSendGateError(null);
+                    setSendSuccessNote(
+                        flash?.success?.trim() ||
+                            'Sent to Head for review and signature.',
+                    );
                 },
                 onError: (formErrors) => {
                     const first =
@@ -1841,6 +1874,7 @@ export default function AnalystIndex({
                             queuePendingCount={needsAction}
                             focusPosition={focusPosition}
                             sendGateError={sendGateError}
+                            sendSuccessNote={sendSuccessNote}
                             canGoPrev={prevJobId != null}
                             canGoNext={nextJobId != null}
                             onBackToQueue={backToQueue}
