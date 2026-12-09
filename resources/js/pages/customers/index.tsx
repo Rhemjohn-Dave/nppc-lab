@@ -86,7 +86,7 @@ export default function Customers({
             <LimsWorkspace className="gap-4">
                 <WorkspaceHeader
                     title="Customers"
-                    description="Directory of customers remembered from intake. Correcting a row updates the next suggestion and leaves existing job orders unchanged."
+                    description="Directory of customers remembered from intake. Correcting a row updates open job orders (not yet ready for pickup) and the next intake suggestion; released jobs keep their original details."
                 />
 
                 <QueueFilterBar
@@ -272,8 +272,8 @@ function CustomerDialog({
                 <DialogHeader>
                     <DialogTitle>Edit customer</DialogTitle>
                     <DialogDescription>
-                        This updates the directory used for the next intake.
-                        Job orders already submitted keep their original
+                        Updates the directory and open job orders (not yet
+                        ready for pickup). Released jobs keep their original
                         details.
                     </DialogDescription>
                 </DialogHeader>

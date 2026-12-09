@@ -90,8 +90,20 @@ class ReceivingCustomerController extends Controller
             }
         }
 
+        $identity = [
+            'email' => $customer->customer_email,
+            'contact' => $customer->customer_contact,
+        ];
+
         $customer->update($updates);
 
-        return back();
+        $synced = Customer::syncSnapshotToOpenJobOrders($updates, $identity);
+
+        return back()->with(
+            'success',
+            $synced > 0
+                ? "Customer updated. Synced {$synced} open job order".($synced === 1 ? '' : 's').'.'
+                : 'Customer updated.',
+        );
     }
 }

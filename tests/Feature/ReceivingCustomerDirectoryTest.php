@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JobOrderStatus;
 use App\Models\AnalysisType;
 use App\Models\Customer;
 use App\Models\JobOrder;
@@ -13,7 +14,7 @@ class ReceivingCustomerDirectoryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_receiving_and_admin_can_correct_the_directory_without_changing_the_job(): void
+    public function test_receiving_and_admin_can_correct_directory_and_sync_open_jobs_only(): void
     {
         $this->seed();
 
@@ -27,13 +28,32 @@ class ReceivingCustomerDirectoryTest extends TestCase
             'customer_email' => 'coastal@example.com',
             'customer_contact' => '09170001111',
             'company_name' => 'Coastal Farms Inc',
+            'classification' => 'Others: Proximate Analysis',
             'samples' => [
-                ['description' => 'Leaves', 'matrix' => 'Solid'],
+                [
+                    'description' => 'Leaves',
+                    'matrix' => 'Solid',
+                    'classification' => 'Others: Proximate Analysis',
+                ],
             ],
             'analysis_type_ids' => [$type->id],
-        ])->assertRedirect();
+        ])
+            ->assertRedirect()
+            ->assertSessionDoesntHaveErrors();
 
-        $job = JobOrder::query()->latest('id')->firstOrFail();
+        $openJob = JobOrder::query()->latest('id')->firstOrFail();
+        $this->assertNotSame(JobOrderStatus::ReadyForPickup, $openJob->status);
+
+        $releasedJob = JobOrder::query()->create([
+            'reference_no' => 'JO-REL-COASTAL',
+            'customer_name' => 'Coastal Farms',
+            'customer_email' => 'coastal@example.com',
+            'customer_contact' => '09170001111',
+            'company_name' => 'Coastal Farms Inc',
+            'customer_address' => 'Old Address',
+            'status' => JobOrderStatus::ReadyForPickup,
+        ]);
+
         $customer = Customer::query()->where('customer_email', 'coastal@example.com')->firstOrFail();
 
         $this->actingAs($receiving)
@@ -54,16 +74,26 @@ class ReceivingCustomerDirectoryTest extends TestCase
                 'ownership_type' => 'Commercial',
             ])
             ->assertRedirect('/customers?q=Coastal')
-            ->assertSessionDoesntHaveErrors();
+            ->assertSessionDoesntHaveErrors()
+            ->assertSessionHas('success');
 
         $customer->refresh();
-        $job->refresh();
+        $openJob->refresh();
+        $releasedJob->refresh();
+
         $this->assertSame('Coastal Growers', $customer->customer_name);
         $this->assertSame('Coastal Growers Inc', $customer->company_name);
         $this->assertSame('Bacolod', $customer->customer_address);
         $this->assertSame('Commercial', $customer->ownership_type);
-        $this->assertSame('Coastal Farms', $job->customer_name);
-        $this->assertSame('Coastal Farms Inc', $job->company_name);
+
+        $this->assertSame('Coastal Growers', $openJob->customer_name);
+        $this->assertSame('Coastal Growers Inc', $openJob->company_name);
+        $this->assertSame('Bacolod', $openJob->customer_address);
+        $this->assertSame('Commercial', $openJob->ownership_type);
+
+        $this->assertSame('Coastal Farms', $releasedJob->customer_name);
+        $this->assertSame('Coastal Farms Inc', $releasedJob->company_name);
+        $this->assertSame('Old Address', $releasedJob->customer_address);
 
         $this->getJson('/intake/customers/suggest?q=Coastal%20Growers')
             ->assertOk()
@@ -79,7 +109,9 @@ class ReceivingCustomerDirectoryTest extends TestCase
 
         $this->assertSame('Coastal Admin', $customer->fresh()->customer_name);
         $this->assertSame('Coastal Growers Inc', $customer->fresh()->company_name);
-        $this->assertSame('Coastal Farms', $job->fresh()->customer_name);
+        $this->assertSame('Coastal Admin', $openJob->fresh()->customer_name);
+        $this->assertSame('Coastal Growers Inc', $openJob->fresh()->company_name);
+        $this->assertSame('Coastal Farms', $releasedJob->fresh()->customer_name);
 
         $this->actingAs($analyst)
             ->patch("/customers/{$customer->id}", [

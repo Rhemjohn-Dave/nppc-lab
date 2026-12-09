@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\JobOrderStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
 
@@ -66,5 +67,51 @@ class Customer extends Model
         }
 
         return self::query()->create($payload);
+    }
+
+    /**
+     * Push directory corrections onto open Job Orders matched by pre-edit identity.
+     * Released (`ready_for_pickup`) jobs stay frozen. No match when email and contact are both empty.
+     *
+     * @param  array{
+     *     customer_name?: string|null,
+     *     customer_email?: string|null,
+     *     customer_contact?: string|null,
+     *     customer_address?: string|null,
+     *     company_name?: string|null,
+     *     ownership_type?: string|null
+     * }  $snapshot
+     * @param  array{email?: string|null, contact?: string|null}  $identity
+     */
+    public static function syncSnapshotToOpenJobOrders(array $snapshot, array $identity): int
+    {
+        $allowed = [
+            'customer_name',
+            'customer_email',
+            'customer_contact',
+            'customer_address',
+            'company_name',
+            'ownership_type',
+        ];
+        $payload = array_intersect_key($snapshot, array_flip($allowed));
+        if ($payload === []) {
+            return 0;
+        }
+
+        $email = filled($identity['email'] ?? null) ? trim((string) $identity['email']) : null;
+        $contact = filled($identity['contact'] ?? null) ? trim((string) $identity['contact']) : null;
+
+        if ($email === null && $contact === null) {
+            return 0;
+        }
+
+        return JobOrder::query()
+            ->where('status', '!=', JobOrderStatus::ReadyForPickup)
+            ->when(
+                $email !== null,
+                fn ($query) => $query->where('customer_email', $email),
+                fn ($query) => $query->where('customer_contact', $contact),
+            )
+            ->update($payload);
     }
 }
