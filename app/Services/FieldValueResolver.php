@@ -164,6 +164,7 @@ class FieldValueResolver
         // FO5 Sample Code must strictly be the sample's sample_code (never fall back to description / sterile-bottle text).
         // FO5 Sample Description uses the sample's saved description (editable by the analyst), or defaults to
         // "Water in sterile bottle" when the Potability sterile bottle option is checked on the JO.
+        // FO5 prints numeric dates: m/d/Y (g:i a) for datetimes and m/d/Y for date-only fields.
         if (($form?->form_code ?? null) === 'LSP-7.8-FO5') {
             $fo5Sample = $focusSample ?? $jobOrder->samples->first();
             $fo5Code = trim((string) ($fo5Sample?->sample_code ?? ''));
@@ -175,6 +176,22 @@ class FieldValueResolver
             } elseif ($bag['potability_sterile']) {
                 $bag['results.sample_description'] = 'Water in sterile bottle';
             }
+
+            $fo5CollectionTime = $jobOrder->sampling_time;
+            if ($jobOrder->is_receiving_bulk && $focusSample !== null) {
+                $details = BulkSampleRemarks::parse($focusSample->remarks);
+                $fo5CollectionTime = $details['collected_time'] !== '' ? $details['collected_time'] : null;
+            }
+            $bag['results.sampling_datetime'] = $this->officialSamplingDateTime(
+                $jobOrder->sampling_date,
+                $fo5CollectionTime,
+                'm/d/Y',
+                'm/d/Y (g:i a)',
+            );
+            $bag['results.collection_datetime'] = $bag['results.sampling_datetime'];
+            $bag['results.receipt_at'] = $this->officialDateTime($jobOrder->received_at, 'm/d/Y (g:i a)');
+            $bag['results.examination_datetime'] = $this->officialAnalysisDateTime($jobOrder, 'm/d/Y (g:i a)');
+            $bag['results.analysis_datetime'] = $bag['results.examination_datetime'];
         }
 
         $this->putReportDatesBag($bag, $jobOrder, $form, $focusSample);
@@ -638,6 +655,18 @@ class FieldValueResolver
             $bag['results.sample_description'] = 'Wastewater';
             $bag['test_1_result'] = '<1.1';
             $bag['test_2_result'] = '16';
+        }
+
+        if (($revision->form?->form_code ?? null) === 'LSP-7.8-FO5') {
+            $bag['results.collection_datetime'] = '11/12/2026 (8:00 am)';
+            $bag['results.sampling_datetime'] = '11/12/2026 (8:00 am)';
+            $bag['results.receipt_at'] = '11/12/2026 (9:15 am)';
+            $bag['results.examination_datetime'] = '11/12/2026 (10:30 am)';
+            $bag['results.analysis_datetime'] = '11/12/2026 (10:30 am)';
+            $bag['results.report_date'] = '11/17/2026';
+            $bag['results.release_date'] = '11/17/2026';
+            $bag['results.issued_date'] = '11/17/2026';
+            $bag['issued_date'] = '11/17/2026';
         }
 
         if (in_array($revision->form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
@@ -1322,21 +1351,22 @@ class FieldValueResolver
         ?\App\Models\Sample $sample = null,
     ): void {
         $resolved = ReportDate::resolve($jobOrder, $form, $sample);
-        $printed = $this->officialDate($resolved);
+        $dateFormat = ($form?->form_code ?? null) === 'LSP-7.8-FO5' ? 'm/d/Y' : 'F j, Y';
+        $printed = $this->officialDate($resolved, $dateFormat);
         $bag['results.report_date'] = $printed;
         $bag['results.release_date'] = $printed;
         $bag['results.issued_date'] = $printed;
         $bag['issued_date'] = $printed;
     }
 
-    private function officialDateTime(?DateTimeInterface $dateTime): ?string
+    private function officialDateTime(?DateTimeInterface $dateTime, string $format = 'F j, Y (g:iA)'): ?string
     {
-        return $this->labFormat($dateTime, 'F j, Y (g:iA)');
+        return $this->labFormat($dateTime, $format);
     }
 
-    private function officialDate(?DateTimeInterface $date): ?string
+    private function officialDate(?DateTimeInterface $date, string $format = 'F j, Y'): ?string
     {
-        return $this->labFormat($date, 'F j, Y');
+        return $this->labFormat($date, $format);
     }
 
     /**
@@ -1410,15 +1440,19 @@ class FieldValueResolver
         return str_contains(mb_strtolower((string) $fieldData), 'sterile bottle');
     }
 
-    private function officialSamplingDateTime(mixed $date, ?string $time): ?string
-    {
+    private function officialSamplingDateTime(
+        mixed $date,
+        ?string $time,
+        string $dateFormat = 'F j, Y',
+        string $dateTimeFormat = 'F j, Y (g:iA)',
+    ): ?string {
         if (! $date instanceof DateTimeInterface) {
             return null;
         }
 
         $time = trim((string) $time);
         if ($time === '') {
-            return $this->officialDate($date);
+            return $this->officialDate($date, $dateFormat);
         }
 
         try {
@@ -1427,10 +1461,10 @@ class FieldValueResolver
                 $this->labTimezone(),
             );
         } catch (\Throwable) {
-            return $this->officialDate($date);
+            return $this->officialDate($date, $dateFormat);
         }
 
-        return $combined->timezone($this->labTimezone())->format('F j, Y (g:iA)');
+        return $combined->timezone($this->labTimezone())->format($dateTimeFormat);
     }
 
     private function labTimezone(): string
@@ -1438,12 +1472,12 @@ class FieldValueResolver
         return (string) config('app.lab_timezone', 'Asia/Manila');
     }
 
-    private function officialAnalysisDateTime(JobOrder $jobOrder): ?string
+    private function officialAnalysisDateTime(JobOrder $jobOrder, string $format = 'F j, Y (g:iA)'): ?string
     {
         $performed = $this->firstAnalysisPerformedAt($jobOrder);
 
         return $performed instanceof DateTimeInterface
-            ? $this->officialDateTime($performed)
+            ? $this->officialDateTime($performed, $format)
             : null;
     }
 

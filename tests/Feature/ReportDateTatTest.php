@@ -66,9 +66,9 @@ class ReportDateTatTest extends TestCase
             $job->samples->first(),
         );
 
-        $this->assertSame('July 25, 2026', $bag['results.report_date']);
-        $this->assertSame('July 25, 2026', $bag['results.release_date']);
-        $this->assertSame('July 25, 2026', $bag['results.issued_date']);
+        $this->assertSame('07/25/2026', $bag['results.report_date']);
+        $this->assertSame('07/25/2026', $bag['results.release_date']);
+        $this->assertSame('07/25/2026', $bag['results.issued_date']);
         $this->assertNull($job->reviewed_at);
     }
 

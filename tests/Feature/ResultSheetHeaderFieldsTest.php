@@ -795,4 +795,63 @@ class ResultSheetHeaderFieldsTest extends TestCase
         $bagB = $resolver->forResult($revision, $job, null, $formFresh, $job->samples[1]);
         $this->assertSame('Coastal Farms Inc', $bagB['results.customer']);
     }
+
+    public function test_fo5_formats_dates_and_datetimes_numerically(): void
+    {
+        $this->seed();
+
+        $type = \App\Models\AnalysisType::query()
+            ->where('is_active', true)
+            ->where('show_on_kiosk', true)
+            ->firstOrFail();
+        $fo5 = ControlledForm::query()->where('form_code', 'LSP-7.8-FO5')->firstOrFail();
+        $fo4 = ControlledForm::query()->where('form_code', 'LSP-7.8-FO4')->firstOrFail();
+
+        $this->post('/intake/job-orders', [
+            'customer_name' => 'FO5 Date Customer',
+            'customer_email' => 'fo5-date@example.com',
+            'classification' => 'Potability',
+            'sampling_date' => '2026-11-12',
+            'sampling_time' => '08:00',
+            'samples' => [
+                [
+                    'sample_code' => 'S-01',
+                    'description' => 'Deep Well',
+                    'matrix' => 'Water',
+                    'analysis_type_ids' => [$type->id],
+                ],
+            ],
+        ])->assertRedirect();
+
+        $job = JobOrder::query()->latest('id')->firstOrFail();
+        $job->forceFill([
+            'received_at' => Carbon::parse('2026-11-12 09:30:00', 'Asia/Manila')->utc(),
+        ])->save();
+
+        $job->analyses()->update([
+            'performed_at' => Carbon::parse('2026-11-12 10:15:00', 'Asia/Manila')->utc(),
+        ]);
+
+        $job = $job->fresh(['analyses', 'packages', 'samples']);
+
+        $fo5Revision = $fo5->fresh()->revisions()->firstOrFail();
+        $fo5Revision->setRelation('fields', collect());
+        $resolver = app(FieldValueResolver::class);
+
+        $fo5Bag = $resolver->forResult($fo5Revision, $job, null, $fo5->fresh(['analysisPackage']), $job->samples[0]);
+
+        $this->assertSame('11/12/2026 (8:00 am)', $fo5Bag['results.collection_datetime']);
+        $this->assertSame('11/12/2026 (9:30 am)', $fo5Bag['results.receipt_at']);
+        $this->assertSame('11/12/2026 (10:15 am)', $fo5Bag['results.examination_datetime']);
+        $this->assertMatchesRegularExpression('/^\d{2}\/\d{2}\/\d{4}$/', (string) $fo5Bag['results.report_date']);
+        $this->assertSame($fo5Bag['results.report_date'], $fo5Bag['results.release_date']);
+
+        // Non-FO5 forms keep word-month formatting.
+        $fo4Revision = $fo4->fresh()->revisions()->firstOrFail();
+        $fo4Revision->setRelation('fields', collect());
+        $fo4Bag = $resolver->forResult($fo4Revision, $job, null, $fo4->fresh(['analysisPackage']), $job->samples[0]);
+
+        $this->assertSame('November 12, 2026 (8:00AM)', $fo4Bag['results.collection_datetime']);
+        $this->assertSame('November 12, 2026 (9:30AM)', $fo4Bag['results.receipt_at']);
+    }
 }
