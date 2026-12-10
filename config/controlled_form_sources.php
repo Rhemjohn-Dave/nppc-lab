@@ -278,6 +278,7 @@ return [
                     ['key' => 'fo37_form_meta', 'label' => 'FO37 form meta', 'type' => 'text', 'hint' => 'Test Report #: CHE DW – {suffix} plus control block; page stamp drawn separately.'],
                     ['key' => 'fo4_test_report_no', 'label' => 'FO4 Test Report #', 'type' => 'text', 'hint' => 'Number only; MIC WW – is already printed on the FO4 PDF. Entered by analyst before encode.'],
                     ['key' => 'fo5_test_report_no', 'label' => 'FO5 Test Report #', 'type' => 'text', 'hint' => 'Number only; MICDW – is already printed on the FO5 PDF. Entered by analyst before encode.'],
+                    ['key' => 'fo5_lab_conditions', 'label' => 'FO5 Temp & Humidity', 'type' => 'text', 'hint' => 'Laboratory temperature and humidity from FO5 Lab conditions (formatted e.g. 22°C, 49%).'],
                     ['key' => 'results.analyst_prc', 'label' => 'Analyst PRC (slot 1)', 'type' => 'text', 'hint' => 'PRC ID only (not appended to the name field).'],
                     ['key' => 'results.analyst_prc_2', 'label' => 'Analyst PRC (slot 2)', 'type' => 'text'],
                     ['key' => 'results.analyst_prc_3', 'label' => 'Analyst PRC (slot 3)', 'type' => 'text'],

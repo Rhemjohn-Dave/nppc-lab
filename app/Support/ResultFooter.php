@@ -15,12 +15,12 @@ class ResultFooter
         'LSP-7.8-FO2B',
         'LSP-7.8-FO3',
         'LSP-7.8-FO37',
+        'LSP-7.8-FO5',
     ];
 
-    /** FO4 / FO5: Test Report # only (MIC prefix is printed on the official PDF). */
+    /** FO4: Test Report # only (MIC prefix is printed on the official PDF). */
     public const TEST_REPORT_ONLY_FORM_CODES = [
         'LSP-7.8-FO4',
-        'LSP-7.8-FO5',
     ];
 
     public const PAGE_STAMP_FORM_CODES = [
@@ -735,6 +735,42 @@ class ResultFooter
             ."LSP 7.8 FO37\n"
             ."Rev. 06 / Issue 07\n"
             .'Effectivity Date:  09/01/2026';
+    }
+
+    public static function formatTemperatureC(?string $value): ?string
+    {
+        $trimmed = trim((string) $value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $clean = preg_replace('/\s*°?\s*[cC]$/u', '', $trimmed) ?? $trimmed;
+        $clean = trim($clean);
+
+        return $clean !== '' ? $clean.'°C' : null;
+    }
+
+    public static function formatHumidityPct(?string $value): ?string
+    {
+        $trimmed = trim((string) $value);
+        if ($trimmed === '') {
+            return null;
+        }
+
+        $clean = preg_replace('/\s*%$/u', '', $trimmed) ?? $trimmed;
+        $clean = trim($clean);
+
+        return $clean !== '' ? $clean.'%' : null;
+    }
+
+    public static function formatFo5LabConditions(?string $temperature, ?string $humidity): ?string
+    {
+        $parts = array_values(array_filter([
+            self::formatTemperatureC($temperature),
+            self::formatHumidityPct($humidity),
+        ], static fn (?string $part): bool => $part !== null && $part !== ''));
+
+        return $parts !== [] ? implode(', ', $parts) : null;
     }
 
     public static function pageStampText(int $pageNo, int $pageCount): string

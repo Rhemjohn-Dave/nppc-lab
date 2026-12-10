@@ -418,6 +418,10 @@ class FieldValueResolver
             $bag['fo4_test_report_no'] = $number !== '' ? $number : null;
         } elseif ($formCode === 'LSP-7.8-FO5') {
             $bag['fo5_test_report_no'] = $number !== '' ? $number : null;
+            $bag['fo5_lab_conditions'] = ResultFooter::formatFo5LabConditions(
+                $footer['temperature_c'] ?? null,
+                $footer['humidity_pct'] ?? null,
+            );
         }
     }
 

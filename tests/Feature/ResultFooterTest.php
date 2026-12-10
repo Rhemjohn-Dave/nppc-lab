@@ -700,26 +700,29 @@ class ResultFooterTest extends TestCase
                 'form_id' => $form->id,
             ])
             ->assertStatus(422)
-            ->assertJsonValidationErrors(['test_report_no']);
+            ->assertJsonValidationErrors(['temperature_c', 'humidity_pct', 'test_report_no']);
 
         $this->actingAs($analyst)
             ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
                 'sample_id' => $sample->id,
                 'form_id' => $form->id,
-                'temperature_c' => '25',
-                'humidity_pct' => '55',
+                'temperature_c' => '22',
+                'humidity_pct' => '49',
                 'test_report_no' => '9088',
             ])
             ->assertOk()
+            ->assertJsonPath('footer.temperature_c', '22')
+            ->assertJsonPath('footer.humidity_pct', '49')
             ->assertJsonPath('footer.test_report_no', '9088')
             ->assertJsonPath('footer.test_report_prefix', 'MICDW –')
-            ->assertJsonPath('footer.requires_test_report', true)
-            ->assertJsonPath('footer.requires_atmosphere', false);
+            ->assertJsonPath('footer.requires_test_report', false)
+            ->assertJsonPath('footer.requires_atmosphere', true);
 
         $job->refresh();
         $bucket = ResultFooter::bucketForSheet($job->result_footer, $sample->id, $form);
         $this->assertSame('9088', $bucket['test_report_no'] ?? null);
-        $this->assertNull($bucket['temperature_c'] ?? null);
+        $this->assertSame('22', $bucket['temperature_c'] ?? null);
+        $this->assertSame('49', $bucket['humidity_pct'] ?? null);
 
         ControlledFormField::query()->create([
             'controlled_form_revision_id' => $revision->id,
@@ -737,6 +740,22 @@ class ResultFooterTest extends TestCase
             'options' => [],
         ]);
 
+        ControlledFormField::query()->create([
+            'controlled_form_revision_id' => $revision->id,
+            'name' => 'fo5_lab_conditions',
+            'label' => 'FO5 Temp & Humidity',
+            'field_type' => ControlledFormFieldType::Text,
+            'page_number' => 1,
+            'x' => 45,
+            'y' => 10,
+            'width' => 40,
+            'height' => 5,
+            'font_size' => 9,
+            'data_source_key' => 'fo5_lab_conditions',
+            'z_order' => 100,
+            'options' => [],
+        ]);
+
         $bag = app(FieldValueResolver::class)->forResult(
             $revision->fresh()->load('fields'),
             $job->fresh(['samples', 'analyses.analysisType']),
@@ -747,6 +766,8 @@ class ResultFooterTest extends TestCase
 
         $this->assertSame('9088', $bag['fo5_test_report_no'] ?? null);
         $this->assertStringNotContainsString('MICDW', (string) ($bag['fo5_test_report_no'] ?? ''));
+        $this->assertSame('22°C, 49%', $bag['fo5_lab_conditions'] ?? null);
+        $this->assertSame('22°C, 49%', ResultFooter::formatFo5LabConditions('22°C', '49%'));
 
         $this->actingAs($analyst)
             ->post("/analyst/tasks/{$line->id}/complete", [
