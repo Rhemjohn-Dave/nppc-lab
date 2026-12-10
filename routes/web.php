@@ -90,6 +90,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
     Route::middleware('role:analyst')->prefix('analyst')->name('analyst.')->group(function () {
         Route::get('/', [AnalystController::class, 'index'])->name('index');
         Route::post('/tasks/{analysis}/draft', [AnalystController::class, 'saveDraft'])->name('draft');
+        Route::patch('/tasks/{analysis}/performed-at', [AnalystController::class, 'updatePerformedAt'])->name('performed-at');
         Route::post('/tasks/{analysis}/complete', [AnalystController::class, 'complete'])->name('complete');
         Route::post('/job-orders/{jobOrder}/complete-sample', [AnalystController::class, 'completeSample'])->name('complete-sample');
         Route::post('/job-orders/{jobOrder}/submit-for-review', [AnalystController::class, 'submitForReview'])->name('submit-for-review');

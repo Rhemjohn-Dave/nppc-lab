@@ -661,9 +661,13 @@ class AnalystController extends Controller
         ]);
 
         $fresh = $this->jobOrders->saveAnalysisDraft($analysis, $data, $request->user());
+        $syncedTaskIds = $fresh->performed_at !== null
+            ? $this->jobOrders->fo5SheetSiblingAnalysisIds($fresh, $request->user())
+            : [];
 
         // Lightweight JSON — encoding autosave must not rebuild the analyst queue.
         return response()->json([
+            'synced_task_ids' => $syncedTaskIds,
             'task' => [
                 'id' => $fresh->id,
                 'status' => $fresh->status->value,
@@ -689,6 +693,36 @@ class AnalystController extends Controller
                 'updated_at' => $fresh->updated_at?->toIso8601String(),
                 'assigned_to' => $fresh->assigned_to,
                 'assignee_name' => $fresh->assignee?->name,
+            ],
+        ]);
+    }
+
+    public function updatePerformedAt(Request $request, JobOrderAnalysis $analysis): JsonResponse
+    {
+        $data = $request->validate([
+            'performed_at' => ['required', 'date'],
+        ]);
+
+        $fresh = $this->jobOrders->updateAnalysisPerformedAt(
+            $analysis,
+            $data['performed_at'],
+            $request->user(),
+        );
+
+        $syncedTaskIds = $fresh->performed_at !== null
+            ? $this->jobOrders->fo5SheetSiblingAnalysisIds($fresh, $request->user())
+            : [];
+
+        return response()->json([
+            'synced_task_ids' => $syncedTaskIds,
+            'task' => [
+                'id' => $fresh->id,
+                'performed_at' => $fresh->performed_at
+                    ? $fresh->performed_at
+                        ->timezone((string) config('app.lab_timezone', 'Asia/Manila'))
+                        ->format('Y-m-d\TH:i')
+                    : null,
+                'updated_at' => $fresh->updated_at?->toIso8601String(),
             ],
         ]);
     }

@@ -57,6 +57,9 @@ type Props = {
     draftSaving?: boolean;
     formDirty: boolean;
     readOnly: boolean;
+    canEditPerformedAt?: boolean;
+    performedAtSaving?: boolean;
+    onSavePerformedAt?: () => void;
     saveStateLabel: string;
     analysisError?: string | null;
     sendGateError?: string | null;
@@ -103,6 +106,9 @@ export default function AnalystEncodingStudio({
     draftSaving = false,
     formDirty,
     readOnly,
+    canEditPerformedAt = false,
+    performedAtSaving = false,
+    onSavePerformedAt,
     saveStateLabel,
     analysisError,
     sendGateError = null,
@@ -714,6 +720,15 @@ export default function AnalystEncodingStudio({
                                             readOnly={
                                                 readOnly ||
                                                 encodeBlockedByLabConditions
+                                            }
+                                            canEditPerformedAt={
+                                                canEditPerformedAt
+                                            }
+                                            performedAtSaving={
+                                                performedAtSaving
+                                            }
+                                            onSavePerformedAt={
+                                                onSavePerformedAt
                                             }
                                             analysisError={analysisError}
                                             onFieldChange={onFieldChange}

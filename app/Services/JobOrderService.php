@@ -1681,6 +1681,8 @@ class JobOrderService
 
         $fresh = $analysis->fresh(['jobOrder', 'analysisType', 'assignee']) ?? $analysis;
 
+        $this->syncFo5SheetPerformedAt($fresh, $analyst, $performedAt);
+
         // Value-only drafts must not sync-broadcast; Reverb latency was stalling autosave.
         if ($previousStatus !== $nextStatus) {
             LabQueueUpdated::notify([
@@ -1844,6 +1846,8 @@ class JobOrderService
 
             return $analysis->fresh(['jobOrder', 'analysisType', 'assignee']) ?? $analysis;
         });
+
+        $this->syncFo5SheetPerformedAt($fresh, $analyst, $performedAt);
 
         LabQueueUpdated::notify([
             LabQueueUpdated::SCOPE_ANALYST,
@@ -2947,6 +2951,88 @@ class JobOrderService
         $text = trim((string) $value);
 
         return $text === '' ? null : $text;
+    }
+
+    /**
+     * Update only `performed_at` for an analysis, including when the job order is
+     * awaiting Head review or already released. Keeps FO5 sibling tests in sync.
+     */
+    public function updateAnalysisPerformedAt(
+        JobOrderAnalysis $analysis,
+        mixed $performedAtInput,
+        User $analyst,
+    ): JobOrderAnalysis {
+        $canWork = $analyst->hasRole('admin')
+            || $analyst->hasRole('head')
+            || (int) $analysis->assigned_to === (int) $analyst->id
+            || ($analysis->analysis_type_id !== null
+                && $analyst->analysisTypes()->whereKey($analysis->analysis_type_id)->exists());
+
+        if (! $canWork) {
+            throw ValidationException::withMessages([
+                'performed_at' => 'You are not allowed to update this test.',
+            ]);
+        }
+
+        $performedAt = $this->parsePerformedAt($performedAtInput);
+        if ($performedAt === null) {
+            throw ValidationException::withMessages([
+                'performed_at' => 'Enter a valid date and time for when this test was performed.',
+            ]);
+        }
+
+        $analysis->update([
+            'performed_at' => $performedAt,
+        ]);
+
+        $fresh = $analysis->fresh(['jobOrder', 'analysisType', 'assignee']) ?? $analysis;
+        $this->syncFo5SheetPerformedAt($fresh, $analyst, $performedAt);
+
+        return $fresh;
+    }
+
+    /**
+     * Sibling analysis IDs on the same LSP-7.8-FO5 sheet (same sample), excluding this line.
+     *
+     * @return list<int>
+     */
+    public function fo5SheetSiblingAnalysisIds(JobOrderAnalysis $analysis, User $analyst): array
+    {
+        $resolvedSheet = $this->reports->forAnalysis($analysis, $analyst, withValues: false);
+        if (($resolvedSheet->controlledForm?->form_code ?? null) !== 'LSP-7.8-FO5') {
+            return [];
+        }
+
+        return $resolvedSheet->analyses
+            ->pluck('id')
+            ->map(static fn ($id): int => (int) $id)
+            ->filter(static fn (int $id): bool => $id > 0 && $id !== (int) $analysis->id)
+            ->values()
+            ->all();
+    }
+
+    /**
+     * Keep `performed_at` identical across all 3 tests on the same LSP-7.8-FO5 sheet.
+     *
+     * @return list<int>
+     */
+    private function syncFo5SheetPerformedAt(JobOrderAnalysis $analysis, User $analyst, ?Carbon $performedAt): array
+    {
+        if ($performedAt === null) {
+            return [];
+        }
+
+        $siblingIds = $this->fo5SheetSiblingAnalysisIds($analysis, $analyst);
+        if ($siblingIds === []) {
+            return [];
+        }
+
+        JobOrderAnalysis::query()
+            ->where('job_order_id', $analysis->job_order_id)
+            ->whereIn('id', $siblingIds)
+            ->update(['performed_at' => $performedAt]);
+
+        return $siblingIds;
     }
 
     private function parsePerformedAt(mixed $value): ?Carbon

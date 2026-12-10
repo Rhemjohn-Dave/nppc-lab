@@ -12,14 +12,15 @@ class ReportDate
     public const STORAGE_KEY = 'report_date';
 
     /**
-     * @return array{mode: 'calendar'|'working'|'working_with_saturday', days: int}
+     * @return array{mode: 'calendar'|'calendar_skip_sunday'|'working'|'working_with_saturday', days: int}
      */
     public static function ruleFor(?ControlledForm $form): array
     {
         $code = trim((string) ($form?->form_code ?? ''));
 
         return match ($code) {
-            'LSP-7.8-FO4', 'LSP-7.8-FO5' => ['mode' => 'working_with_saturday', 'days' => 4],
+            'LSP-7.8-FO4' => ['mode' => 'working_with_saturday', 'days' => 4],
+            'LSP-7.8-FO5' => ['mode' => 'calendar_skip_sunday', 'days' => 4],
             'LSP-7.8-FO3', 'LSP-7.8-FO37' => ['mode' => 'working', 'days' => 7],
             'LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B' => ['mode' => 'calendar', 'days' => 7],
             default => ['mode' => 'calendar', 'days' => 7],
@@ -42,6 +43,7 @@ class ReportDate
         return match ($rule['mode']) {
             'working' => WorkingDays::addWorkingDays($anchor, $rule['days']),
             'working_with_saturday' => WorkingDays::addWorkingDaysIncludingSaturday($anchor, $rule['days']),
+            'calendar_skip_sunday' => WorkingDays::addCalendarDaysSkipLandingSunday($anchor, $rule['days']),
             default => WorkingDays::addCalendarDays($anchor, $rule['days']),
         };
     }

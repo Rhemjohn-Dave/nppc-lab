@@ -4,6 +4,7 @@ import {
     residualChlorineMode,
 } from '@/components/analyst/types';
 import InputError from '@/components/input-error';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
@@ -38,6 +39,9 @@ type Props = {
     formData: EncodingFormData;
     formErrors: EncodingFormErrors;
     readOnly: boolean;
+    canEditPerformedAt?: boolean;
+    performedAtSaving?: boolean;
+    onSavePerformedAt?: () => void;
     analysisError?: string | null;
     onFieldChange: (key: keyof EncodingFormData, value: string) => void;
     /** Batch-update form fields (used when switching Residual Chlorine mode). */
@@ -51,11 +55,20 @@ export default function EncodingAssayForm({
     formData,
     formErrors,
     readOnly,
+    canEditPerformedAt = false,
+    performedAtSaving = false,
+    onSavePerformedAt,
     analysisError,
     onFieldChange,
     onFieldsPatch,
 }: Props) {
     const isReturned = task.status === 'returned';
+    const performedAtReadOnly = readOnly && !canEditPerformedAt;
+    const performedAtChanged =
+        readOnly &&
+        canEditPerformedAt &&
+        formData.performed_at.trim() !== '' &&
+        formData.performed_at.trim() !== (task.performed_at ?? '').trim();
     const resultsLocked = !readOnly && !formData.performed_at.trim();
     const performedAtRequired = !readOnly && !isReturned;
     const usesRawFinish = task.uses_raw_finish === true;
@@ -202,19 +215,32 @@ export default function EncodingAssayForm({
                             <span className="text-rose-600"> *</span>
                         ) : null}
                     </Label>
-                    <Input
-                        id={`performed_at_${task.id}`}
-                        type="datetime-local"
-                        className="h-10 text-xs"
-                        required={performedAtRequired}
-                        autoFocus={!readOnly}
-                        readOnly={readOnly}
-                        disabled={readOnly}
-                        value={formData.performed_at}
-                        onChange={(e) =>
-                            onFieldChange('performed_at', e.target.value)
-                        }
-                    />
+                    <div className="flex items-center gap-1.5">
+                        <Input
+                            id={`performed_at_${task.id}`}
+                            type="datetime-local"
+                            className="h-10 text-xs"
+                            required={performedAtRequired}
+                            autoFocus={!readOnly}
+                            readOnly={performedAtReadOnly}
+                            disabled={performedAtReadOnly || performedAtSaving}
+                            value={formData.performed_at}
+                            onChange={(e) =>
+                                onFieldChange('performed_at', e.target.value)
+                            }
+                        />
+                        {performedAtChanged && onSavePerformedAt ? (
+                            <Button
+                                type="button"
+                                size="sm"
+                                className="h-10 shrink-0 bg-nppc-900 px-3 text-xs font-semibold hover:bg-nppc-700"
+                                disabled={performedAtSaving}
+                                onClick={onSavePerformedAt}
+                            >
+                                {performedAtSaving ? 'Saving…' : 'Save'}
+                            </Button>
+                        ) : null}
+                    </div>
                     <InputError
                         className="mt-0.5"
                         message={formErrors.performed_at}

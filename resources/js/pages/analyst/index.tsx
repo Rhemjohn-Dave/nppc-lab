@@ -291,6 +291,8 @@ export default function AnalystIndex({
         active?.job_order.status ?? '',
     );
     const readOnly = !active || !canWorkTask(active) || !jobAllowsEdit;
+    const canEditPerformedAt = Boolean(active && canWorkTask(active));
+    const [performedAtSaving, setPerformedAtSaving] = useState(false);
     const isCompletedLine = active?.status === 'completed';
     const pauseQueueReload =
         form.isDirty ||
@@ -476,6 +478,74 @@ export default function AnalystIndex({
         };
         form.setData(payload);
         form.setDefaults(payload);
+    }
+
+    async function savePerformedAtOnly() {
+        if (!active || !canEditPerformedAt || performedAtSaving) {
+            return;
+        }
+        const performedAt = form.data.performed_at.trim();
+        if (!performedAt) {
+            form.setError(
+                'performed_at',
+                'Enter the date and time this test was performed.',
+            );
+            return;
+        }
+        setPerformedAtSaving(true);
+        form.clearErrors('performed_at');
+        try {
+            const token = csrfToken();
+            const response = await fetch(
+                `/analyst/tasks/${active.id}/performed-at`,
+                {
+                    method: 'PATCH',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        ...(token ? { 'X-XSRF-TOKEN': token } : {}),
+                    },
+                    body: JSON.stringify({ performed_at: performedAt }),
+                },
+            );
+            const payload = (await response.json().catch(() => null)) as {
+                task?: Partial<AnalystTask> & { id: number };
+                synced_task_ids?: number[];
+                errors?: Record<string, string[]>;
+            } | null;
+            if (!response.ok) {
+                const msg = payload?.errors?.performed_at?.[0];
+                if (msg) {
+                    form.setError('performed_at', msg);
+                }
+                return;
+            }
+            if (payload?.task) {
+                const syncedIds = new Set(payload.synced_task_ids ?? []);
+                const syncedPerformedAt = payload.task.performed_at ?? null;
+                setTasks((prev) =>
+                    prev.map((task) => {
+                        if (task.id === payload.task!.id) {
+                            return { ...task, ...payload.task };
+                        }
+                        if (syncedPerformedAt && syncedIds.has(task.id)) {
+                            return { ...task, performed_at: syncedPerformedAt };
+                        }
+                        return task;
+                    }),
+                );
+                setActive((current) =>
+                    current?.id === payload.task!.id
+                        ? { ...current, ...payload.task }
+                        : current,
+                );
+                setSavedJustNow(true);
+            }
+        } finally {
+            setPerformedAtSaving(false);
+        }
     }
 
     function openTask(task: AnalystTask) {
@@ -854,6 +924,7 @@ export default function AnalystIndex({
 
                 const payload = (await response.json().catch(() => null)) as {
                     task?: Partial<AnalystTask> & { id: number };
+                    synced_task_ids?: number[];
                     message?: string;
                     errors?: Record<string, string[]>;
                 } | null;
@@ -873,12 +944,21 @@ export default function AnalystIndex({
                 }
 
                 if (payload?.task) {
+                    const syncedIds = new Set(payload.synced_task_ids ?? []);
+                    const syncedPerformedAt = payload.task.performed_at ?? null;
                     setTasks((prev) =>
-                        prev.map((task) =>
-                            task.id === payload.task!.id
-                                ? { ...task, ...payload.task }
-                                : task,
-                        ),
+                        prev.map((task) => {
+                            if (task.id === payload.task!.id) {
+                                return { ...task, ...payload.task };
+                            }
+                            if (syncedPerformedAt && syncedIds.has(task.id)) {
+                                return {
+                                    ...task,
+                                    performed_at: syncedPerformedAt,
+                                };
+                            }
+                            return task;
+                        }),
                     );
                     setActive((current) =>
                         current?.id === payload.task!.id
@@ -1862,6 +1942,9 @@ export default function AnalystIndex({
                             draftSaving={draftSaving}
                             formDirty={form.isDirty}
                             readOnly={readOnly}
+                            canEditPerformedAt={canEditPerformedAt}
+                            performedAtSaving={performedAtSaving}
+                            onSavePerformedAt={() => void savePerformedAtOnly()}
                             saveStateLabel={saveStateLabel()}
                             analysisError={
                                 errors?.analysis ||
