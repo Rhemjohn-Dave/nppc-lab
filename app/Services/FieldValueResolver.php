@@ -473,27 +473,30 @@ class FieldValueResolver
                 }
 
                 $line = $byType->get($typeId);
-                $this->putTestSlot($bag, $slot, $line);
+                $this->putTestSlot($bag, $slot, $line, $form?->form_code);
             }
 
             return;
         }
 
         foreach ($ordered as $index => $line) {
-            $this->putTestSlot($bag, $index + 1, $line);
+            $this->putTestSlot($bag, $index + 1, $line, $form?->form_code);
         }
     }
 
     /**
      * @param  array<string, mixed>  $bag
      */
-    private function putTestSlot(array &$bag, int $slot, JobOrderAnalysis $line): void
+    private function putTestSlot(array &$bag, int $slot, JobOrderAnalysis $line, ?string $formCode = null): void
     {
         $measured = filled($line->result_value) ? (string) $line->result_value : null;
         $requiresPassFail = (bool) ($line->analysisType?->requires_pass_fail);
         $passFail = $requiresPassFail && filled($line->result_pass_fail)
             ? (string) $line->result_pass_fail
             : null;
+        if ($passFail !== null && $formCode === 'LSP-7.8-FO5') {
+            $passFail = $this->fo5PassFailLabel($passFail);
+        }
         $method = filled($line->result_method)
             ? (string) $line->result_method
             : DynamicTestMatrix::methodForAnalysisType($line->analysisType);
@@ -502,7 +505,7 @@ class FieldValueResolver
         $bag["test_{$slot}_code"] = $line->analysisType?->code;
         // FO4/FO5 Form Designer contract:
         // - test_N_measurement → Results of Analysis (measured value)
-        // - test_N_result → Interpretation (Passed/Failed when procedure requires it)
+        // - test_N_result → Interpretation (Pass/Fail on FO5; Passed/Failed elsewhere when procedure requires it)
         // Combined "value (Passed)" is for dynamic matrix only, not fixed slots.
         $bag["test_{$slot}_result"] = $passFail ?: $measured;
         $bag["test_{$slot}_measurement"] = $measured;
@@ -512,6 +515,18 @@ class FieldValueResolver
         $bag["test_{$slot}_remarks"] = $line->result_remarks;
         $bag["test_{$slot}_analyst"] = $line->assignee?->name;
         $bag["test_{$slot}_completed_at"] = $line->performed_at?->timezone($this->labTimezone())->format('m/d/Y');
+    }
+
+    /**
+     * FO5 prints short Pass/Fail labels; storage and other sheets keep Passed/Failed.
+     */
+    private function fo5PassFailLabel(string $value): string
+    {
+        return match (mb_strtolower(trim($value))) {
+            'passed', 'pass' => 'Pass',
+            'failed', 'fail' => 'Fail',
+            default => $value,
+        };
     }
 
     /**
@@ -671,6 +686,12 @@ class FieldValueResolver
             $bag['results.release_date'] = '11/17/2026';
             $bag['results.issued_date'] = '11/17/2026';
             $bag['issued_date'] = '11/17/2026';
+            $bag['test_1_result'] = 'Pass';
+            $bag['test_1_pass_fail'] = 'Pass';
+            $bag['test_2_result'] = 'Fail';
+            $bag['test_2_pass_fail'] = 'Fail';
+            $bag['test_3_result'] = 'Pass';
+            $bag['test_3_pass_fail'] = 'Pass';
         }
 
         if (in_array($revision->form?->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {

@@ -854,4 +854,54 @@ class ResultSheetHeaderFieldsTest extends TestCase
         $this->assertSame('November 12, 2026 (8:00AM)', $fo4Bag['results.collection_datetime']);
         $this->assertSame('November 12, 2026 (9:30AM)', $fo4Bag['results.receipt_at']);
     }
+
+    public function test_fo5_prints_pass_fail_not_passed_failed(): void
+    {
+        $this->seed();
+
+        $package = AnalysisPackage::query()->where('code', 'PKG-DW-BACT')->firstOrFail();
+        $form = ControlledForm::query()->where('form_code', 'LSP-7.8-FO5')->firstOrFail();
+
+        $this->post('/intake/job-orders', [
+            'customer_name' => 'FO5 Pass Fail Customer',
+            'customer_email' => 'fo5-pass-fail@example.com',
+            'classification' => 'Potability',
+            'samples' => [
+                ['description' => 'Drinking water', 'matrix' => 'Liquid'],
+            ],
+            'package_ids' => [$package->id],
+        ])->assertRedirect();
+
+        $job = JobOrder::query()->with(['samples', 'analyses.analysisType'])->latest('id')->firstOrFail();
+        $line = $job->analyses()->firstOrFail();
+        $line->analysisType?->update(['requires_pass_fail' => true]);
+        $line->forceFill([
+            'result_value' => '<1.1',
+            'result_pass_fail' => 'Passed',
+            'result_unit' => 'MPN/100ml',
+            'result_method' => 'Standard Method',
+            'performed_at' => now(),
+            'status' => \App\Enums\JobOrderAnalysisStatus::Completed,
+        ])->save();
+
+        $revision = $form->fresh()->revisions()->firstOrFail();
+        $revision->setRelation('fields', collect());
+        $bag = app(FieldValueResolver::class)->forResult(
+            $revision,
+            $job->fresh(['samples', 'analyses.analysisType', 'analyses.assignee']),
+            null,
+            $form->fresh(['analysisPackage', 'analysisTypes']),
+            $job->samples->first(),
+        );
+
+        $this->assertSame('Pass', $bag['test_1_result'] ?? null);
+        $this->assertSame('Pass', $bag['test_1_pass_fail'] ?? null);
+        $this->assertSame('<1.1', $bag['test_1_measurement'] ?? null);
+
+        $sampleBag = app(FieldValueResolver::class)->sampleValues(
+            $revision->fresh(['form', 'fields']),
+        );
+        $this->assertSame('Pass', $sampleBag['test_1_pass_fail'] ?? null);
+        $this->assertSame('Fail', $sampleBag['test_2_pass_fail'] ?? null);
+    }
 }
