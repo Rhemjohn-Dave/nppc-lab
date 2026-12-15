@@ -195,11 +195,11 @@ class AnalystResultFactsTest extends TestCase
 
         $this->assertSame('Site A gate', $bagA['results.water_supply']);
         $this->assertSame('Spring', $bagA['results.sampling_point']);
-        $this->assertSame('November 5, 2026 (8:30AM)', $bagA['results.collection_datetime']);
+        $this->assertSame('11/05/2026 (8:30 am)', $bagA['results.collection_datetime']);
 
         $this->assertSame('Site B', $bagB['results.water_supply']);
         $this->assertSame('Tap', $bagB['results.sampling_point']);
-        $this->assertSame('November 5, 2026 (9:45AM)', $bagB['results.collection_datetime']);
+        $this->assertSame('11/05/2026 (9:45 am)', $bagB['results.collection_datetime']);
     }
 
     public function test_fo2_analyst_can_edit_sampling_site_from_specimen_log(): void
@@ -356,5 +356,121 @@ class AnalystResultFactsTest extends TestCase
             ->assertSessionDoesntHaveErrors();
 
         $this->assertSame('Lagoon outfall', $job->fresh()->sampling_site);
+    }
+
+    public function test_fo5_analyst_can_edit_address_and_sampling_point_until_release(): void
+    {
+        $this->seed();
+
+        $package = AnalysisPackage::query()->where('code', 'PKG-DW-BACT')->firstOrFail();
+        $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
+        $analyst = User::where('email', 'analyst@nppc.local')->firstOrFail();
+        $other = User::where('email', 'analyst2@nppc.local')->firstOrFail();
+
+        $this->post('/intake/job-orders', [
+            'customer_name' => 'Address Point Customer',
+            'customer_email' => 'address-point@example.com',
+            'customer_address' => 'Old Street',
+            'classification' => 'Potability',
+            'samples' => [
+                ['description' => 'Kitchen faucet', 'matrix' => 'Liquid'],
+            ],
+            'package_ids' => [$package->id],
+        ])->assertRedirect();
+
+        $job = JobOrder::query()->latest('id')->firstOrFail();
+        $job->update(['wastewater_source' => 'Faucet']);
+        $sample = $job->samples()->firstOrFail();
+
+        $this->actingAs($receiving)
+            ->patch("/receiving/{$job->id}/pricing", [
+                'lines' => $job->analyses->map(fn ($line) => [
+                    'id' => $line->id,
+                    'unit_price' => 100,
+                    'quantity' => 1,
+                ])->all(),
+            ])
+            ->assertRedirect();
+
+        $this->approveJobOrder($job);
+
+        $this->actingAs($receiving)
+            ->post("/receiving/{$job->id}/receive")
+            ->assertRedirect('/receiving');
+
+        $job->analyses()->update(['assigned_to' => $analyst->id]);
+        $other->analysisTypes()->detach(
+            $job->analyses()->pluck('analysis_type_id')->all(),
+        );
+
+        $form = ControlledForm::query()->where('form_code', 'LSP-7.8-FO5')->firstOrFail();
+        $revision = $form->revisions()->latest('id')->firstOrFail();
+        $resolver = app(FieldValueResolver::class);
+
+        $before = $resolver->forResult($revision, $job->fresh(['samples', 'analyses']), null, $form);
+        $this->assertSame('Old Street', $before['results.address']);
+        $this->assertSame('Faucet', $before['results.sampling_point']);
+        $this->assertSame('Faucet', $before['results.water_supply']);
+
+        $this->actingAs($analyst)
+            ->get('/analyst?q=Address%20Point%20Customer')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->where('tasks', function ($tasks) {
+                $facts = collect($tasks[0]['result_facts'] ?? []);
+                $this->assertTrue($facts->contains(
+                    fn (array $fact): bool => $fact['key'] === 'customer_address'
+                        && $fact['value'] === 'Old Street',
+                ));
+                $this->assertTrue($facts->contains(
+                    fn (array $fact): bool => $fact['key'] === 'sampling_point'
+                        && $fact['value'] === '',
+                ));
+
+                return true;
+            }));
+
+        $this->actingAs($analyst)
+            ->withHeader('referer', 'http://127.0.0.1:8000/analyst?job='.$job->id)
+            ->patch("/analyst/job-orders/{$job->id}/result-facts", [
+                'sample_id' => $sample->id,
+                'customer_address' => '22 Lab Road, Bacolod',
+                'sampling_point' => 'Kitchen tap',
+            ])
+            ->assertRedirect('/analyst?job='.$job->id)
+            ->assertSessionDoesntHaveErrors();
+
+        $job->refresh();
+        $this->assertSame('22 Lab Road, Bacolod', $job->customer_address);
+        $this->assertSame('Kitchen tap', $job->sampling_point);
+        $this->assertSame('Faucet', $job->wastewater_source);
+
+        $bag = $resolver->forResult($revision, $job->fresh(['samples', 'analyses']), null, $form);
+        $this->assertSame('22 Lab Road, Bacolod', $bag['results.address']);
+        $this->assertSame('Kitchen tap', $bag['results.sampling_point']);
+        $this->assertSame('Faucet', $bag['results.water_supply']);
+
+        $this->actingAs($other)
+            ->patch("/analyst/job-orders/{$job->id}/result-facts", [
+                'sample_id' => $sample->id,
+                'customer_address' => 'Should not save',
+                'sampling_point' => 'Should not save',
+            ])
+            ->assertForbidden();
+
+        $this->assertSame('22 Lab Road, Bacolod', $job->fresh()->customer_address);
+
+        $sample->update(['released_at' => now()]);
+
+        $this->actingAs($analyst)
+            ->patch("/analyst/job-orders/{$job->id}/result-facts", [
+                'sample_id' => $sample->id,
+                'customer_address' => 'After release',
+                'sampling_point' => 'After release',
+            ])
+            ->assertForbidden();
+
+        $job->refresh();
+        $this->assertSame('22 Lab Road, Bacolod', $job->customer_address);
+        $this->assertSame('Kitchen tap', $job->sampling_point);
     }
 }

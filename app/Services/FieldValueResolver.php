@@ -1051,7 +1051,10 @@ class FieldValueResolver
         $this->putReportDatesBag($bag, $jobOrder);
         $bag['results.collected_by'] = $jobOrder->sample_collected_by;
         $bag['results.water_supply'] = $this->listedOrSpecified($jobOrder->wastewater_source);
-        $bag['results.sampling_point'] = $this->listedOrSpecified($jobOrder->wastewater_source);
+        $printedSamplingPoint = filled($jobOrder->sampling_point)
+            ? $jobOrder->sampling_point
+            : $jobOrder->wastewater_source;
+        $bag['results.sampling_point'] = $this->listedOrSpecified($printedSamplingPoint);
         $bag['results.classification'] = $this->listedOrSpecified($jobOrder->classification);
         $this->putResultAnalystBag($bag, $jobOrder);
 

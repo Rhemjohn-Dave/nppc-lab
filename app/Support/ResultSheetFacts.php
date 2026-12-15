@@ -16,7 +16,15 @@ class ResultSheetFacts
      */
     private const GROUPS = [
         'wastewater_source' => [
-            'keys' => ['results.water_supply', 'results.sampling_point'],
+            'keys' => ['results.water_supply'],
+            'type' => 'text',
+        ],
+        'sampling_point' => [
+            'keys' => ['results.sampling_point'],
+            'type' => 'text',
+        ],
+        'customer_address' => [
+            'keys' => ['results.address', 'job_orders.customer_address'],
             'type' => 'text',
         ],
         'sampling_site' => [
@@ -62,6 +70,7 @@ class ResultSheetFacts
      */
     private const BULK_REPLACED_KEYS = [
         'wastewater_source',
+        'sampling_point',
         'sampling_datetime',
     ];
 
@@ -177,6 +186,8 @@ class ResultSheetFacts
 
         $stored = match ($key) {
             'wastewater_source' => $jobOrder->wastewater_source,
+            'sampling_point' => $jobOrder->sampling_point,
+            'customer_address' => $jobOrder->customer_address,
             'sampling_site' => $jobOrder->sampling_site,
             'specimen' => $jobOrder->specimen,
             'sample_collected_by' => $jobOrder->sample_collected_by,

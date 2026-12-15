@@ -573,6 +573,8 @@ class AnalystController extends Controller
             'sample_id' => ['required', 'integer'],
             'form_id' => ['nullable', 'integer'],
             'wastewater_source' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'sampling_point' => ['sometimes', 'nullable', 'string', 'max:255'],
+            'customer_address' => ['sometimes', 'nullable', 'string', 'max:500'],
             'sampling_site' => ['sometimes', 'nullable', 'string', 'max:255'],
             'specimen' => ['sometimes', 'nullable', 'string', 'max:255'],
             'sample_collected_by' => ['sometimes', 'nullable', 'string', 'max:255'],
@@ -619,7 +621,7 @@ class AnalystController extends Controller
         }
 
         $updates = [];
-        foreach (['wastewater_source', 'sampling_site', 'specimen', 'sample_collected_by'] as $column) {
+        foreach (['wastewater_source', 'sampling_point', 'customer_address', 'sampling_site', 'specimen', 'sample_collected_by'] as $column) {
             if (! $allowed->contains($column) || ! array_key_exists($column, $data)) {
                 continue;
             }

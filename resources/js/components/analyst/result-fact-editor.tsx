@@ -179,7 +179,7 @@ export default function ResultFactEditor({
             ) : (
                 <Input
                     value={form.data.value}
-                    maxLength={255}
+                    maxLength={fact.key === 'customer_address' ? 500 : 255}
                     autoFocus
                     aria-label={fact.label}
                     disabled={form.processing}
