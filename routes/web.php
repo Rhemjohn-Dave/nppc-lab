@@ -86,6 +86,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware('role:accounting')->prefix('accounting')->name('accounting.')->group(function () {
         Route::get('/', [AccountingController::class, 'index'])->name('index');
+        Route::get('/export', [AccountingController::class, 'export'])->name('export');
     });
 
     Route::middleware('role:analyst')->prefix('analyst')->name('analyst.')->group(function () {

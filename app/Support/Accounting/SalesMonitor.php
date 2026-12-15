@@ -84,6 +84,58 @@ class SalesMonitor
      *     payment_mode?: string|null
      * }  $input
      * @return array{
+     *     filters: array{date_from: string, date_to: string, q: string, classification: string, payment_mode: string},
+     *     rows: Collection<int, array{
+     *         reference_no: string,
+     *         jo_approved_at: string|null,
+     *         customer_name: string,
+     *         company_name: string|null,
+     *         customer_email: string|null,
+     *         customer_contact: string|null,
+     *         customer_address: string|null,
+     *         ownership_type: string|null,
+     *         classification: string|null,
+     *         payment_mode_label: string,
+     *         payment_terms_label: string|null,
+     *         discount_amount: float,
+     *         total_cost: float,
+     *         status_label: string
+     *     }>
+     * }
+     */
+    public function exportRows(array $input): array
+    {
+        $filters = $this->resolveFilters($input);
+
+        $rows = $this->scopedQuery($filters, includePaymentMode: true)
+            ->orderByDesc('jo_approved_at')
+            ->orderByDesc('id')
+            ->get()
+            ->map(fn (JobOrder $order) => $this->mapOrderForExport($order))
+            ->values();
+
+        return [
+            'filters' => [
+                'date_from' => $filters['date_from']->toDateString(),
+                'date_to' => $filters['date_to']->toDateString(),
+                'q' => $filters['q'],
+                'classification' => $filters['classification'] ?? 'all',
+                'payment_mode' => $filters['payment_mode'] ?? 'all',
+            ],
+            'rows' => $rows,
+        ];
+    }
+
+    /**
+     * @param  array{
+     *     date?: string|null,
+     *     date_from?: string|null,
+     *     date_to?: string|null,
+     *     q?: string|null,
+     *     classification?: string|null,
+     *     payment_mode?: string|null
+     * }  $input
+     * @return array{
      *     date_from: CarbonInterface,
      *     date_to: CarbonInterface,
      *     q: string,
@@ -319,26 +371,96 @@ class SalesMonitor
             ->orderByDesc('id')
             ->paginate(20)
             ->withQueryString()
-            ->through(function (JobOrder $order) {
-                $paymentMode = $order->payment_mode;
-                $paymentTerms = $order->payment_terms;
+            ->through(fn (JobOrder $order) => $this->mapOrderForList($order));
+    }
 
-                return [
-                    'id' => $order->id,
-                    'reference_no' => $order->reference_no,
-                    'customer_name' => $order->customer_name,
-                    'company_name' => $order->company_name,
-                    'classification' => $order->classification,
-                    'payment_mode' => $paymentMode instanceof PaymentMode ? $paymentMode->value : null,
-                    'payment_mode_label' => $paymentMode instanceof PaymentMode ? $paymentMode->label() : '—',
-                    'payment_terms' => $paymentTerms instanceof PaymentTerms ? $paymentTerms->value : null,
-                    'payment_terms_label' => $paymentTerms instanceof PaymentTerms ? $paymentTerms->label() : null,
-                    'total_cost' => (float) $order->total_cost,
-                    'discount_amount' => (float) $order->discount_amount,
-                    'status' => $order->status->value,
-                    'status_label' => $order->status->label(),
-                    'jo_approved_at' => $order->jo_approved_at?->toIso8601String(),
-                ];
-            });
+    /**
+     * @return array{
+     *     id: int,
+     *     reference_no: string,
+     *     customer_name: string,
+     *     company_name: string|null,
+     *     customer_email: string|null,
+     *     customer_contact: string|null,
+     *     customer_address: string|null,
+     *     ownership_type: string|null,
+     *     classification: string|null,
+     *     payment_mode: string|null,
+     *     payment_mode_label: string,
+     *     payment_terms: string|null,
+     *     payment_terms_label: string|null,
+     *     total_cost: float,
+     *     discount_amount: float,
+     *     status: string,
+     *     status_label: string,
+     *     jo_approved_at: string|null
+     * }
+     */
+    private function mapOrderForList(JobOrder $order): array
+    {
+        $paymentMode = $order->payment_mode;
+        $paymentTerms = $order->payment_terms;
+
+        return [
+            'id' => $order->id,
+            'reference_no' => $order->reference_no,
+            'customer_name' => $order->customer_name,
+            'company_name' => $order->company_name,
+            'customer_email' => $order->customer_email,
+            'customer_contact' => $order->customer_contact,
+            'customer_address' => $order->customer_address,
+            'ownership_type' => $order->ownership_type,
+            'classification' => $order->classification,
+            'payment_mode' => $paymentMode instanceof PaymentMode ? $paymentMode->value : null,
+            'payment_mode_label' => $paymentMode instanceof PaymentMode ? $paymentMode->label() : '—',
+            'payment_terms' => $paymentTerms instanceof PaymentTerms ? $paymentTerms->value : null,
+            'payment_terms_label' => $paymentTerms instanceof PaymentTerms ? $paymentTerms->label() : null,
+            'total_cost' => (float) $order->total_cost,
+            'discount_amount' => (float) $order->discount_amount,
+            'status' => $order->status->value,
+            'status_label' => $order->status->label(),
+            'jo_approved_at' => $order->jo_approved_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @return array{
+     *     reference_no: string,
+     *     jo_approved_at: string|null,
+     *     customer_name: string,
+     *     company_name: string|null,
+     *     customer_email: string|null,
+     *     customer_contact: string|null,
+     *     customer_address: string|null,
+     *     ownership_type: string|null,
+     *     classification: string|null,
+     *     payment_mode_label: string,
+     *     payment_terms_label: string|null,
+     *     discount_amount: float,
+     *     total_cost: float,
+     *     status_label: string
+     * }
+     */
+    private function mapOrderForExport(JobOrder $order): array
+    {
+        $paymentMode = $order->payment_mode;
+        $paymentTerms = $order->payment_terms;
+
+        return [
+            'reference_no' => $order->reference_no,
+            'jo_approved_at' => $order->jo_approved_at?->toDateTimeString(),
+            'customer_name' => $order->customer_name,
+            'company_name' => $order->company_name,
+            'customer_email' => $order->customer_email,
+            'customer_contact' => $order->customer_contact,
+            'customer_address' => $order->customer_address,
+            'ownership_type' => $order->ownership_type,
+            'classification' => $order->classification,
+            'payment_mode_label' => $paymentMode instanceof PaymentMode ? $paymentMode->label() : '—',
+            'payment_terms_label' => $paymentTerms instanceof PaymentTerms ? $paymentTerms->label() : null,
+            'discount_amount' => (float) $order->discount_amount,
+            'total_cost' => (float) $order->total_cost,
+            'status_label' => $order->status->label(),
+        ];
     }
 }

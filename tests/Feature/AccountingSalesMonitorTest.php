@@ -24,6 +24,10 @@ class AccountingSalesMonitorTest extends TestCase
             'reference_no' => '26-9001',
             'customer_name' => 'Sales Customer',
             'company_name' => 'Sales Co',
+            'customer_email' => 'sales@example.com',
+            'customer_contact' => '09171234567',
+            'customer_address' => '123 Lab Street',
+            'ownership_type' => 'Private',
             'status' => JobOrderStatus::JoApproved,
             'payment_mode' => PaymentMode::Cash,
             'total_cost' => 1500.5,
@@ -56,9 +60,97 @@ class AccountingSalesMonitorTest extends TestCase
                 ->where('summary.gross', 1600.5)
                 ->has('orders.data', 1)
                 ->where('orders.data.0.reference_no', '26-9001')
+                ->where('orders.data.0.customer_email', 'sales@example.com')
+                ->where('orders.data.0.customer_contact', '09171234567')
+                ->where('orders.data.0.customer_address', '123 Lab Street')
+                ->where('orders.data.0.ownership_type', 'Private')
                 ->has('classification_options')
                 ->has('trend', 1)
             );
+    }
+
+    public function test_accounting_user_can_export_sales_csv_with_customer_data(): void
+    {
+        $this->seed();
+
+        $accounting = User::where('email', 'accounting@nppc.local')->firstOrFail();
+        $headId = User::where('email', 'head@nppc.local')->value('id');
+        $today = now();
+
+        JobOrder::query()->create([
+            'reference_no' => '26-9601',
+            'customer_name' => 'Export Customer',
+            'company_name' => 'Export Co',
+            'customer_email' => 'export@example.com',
+            'customer_contact' => '09998887777',
+            'customer_address' => '456 Export Ave',
+            'ownership_type' => 'Commercial',
+            'classification' => 'Potability',
+            'status' => JobOrderStatus::JoApproved,
+            'payment_mode' => PaymentMode::Cash,
+            'total_cost' => 250.25,
+            'discount_amount' => 10,
+            'jo_approved_at' => $today,
+            'jo_approved_by' => $headId,
+        ]);
+
+        JobOrder::query()->create([
+            'reference_no' => '26-9602',
+            'customer_name' => 'Out Of Range',
+            'customer_email' => 'outofrange@example.com',
+            'status' => JobOrderStatus::JoApproved,
+            'payment_mode' => PaymentMode::Check,
+            'total_cost' => 999,
+            'discount_amount' => 0,
+            'jo_approved_at' => now()->subDays(5),
+            'jo_approved_by' => $headId,
+        ]);
+
+        $date = $today->toDateString();
+
+        $response = $this->actingAs($accounting)
+            ->get('/accounting/export?'.http_build_query([
+                'date_from' => $date,
+                'date_to' => $date,
+            ]));
+
+        $response->assertOk();
+        $response->assertHeader(
+            'content-disposition',
+            'attachment; filename=sales-'.$date.'_'.$date.'.csv',
+        );
+
+        $csv = $response->streamedContent();
+
+        $this->assertStringContainsString('Reference', $csv);
+        $this->assertStringContainsString('Customer name', $csv);
+        $this->assertStringContainsString('Email', $csv);
+        $this->assertStringContainsString('26-9601', $csv);
+        $this->assertStringContainsString('Export Customer', $csv);
+        $this->assertStringContainsString('Export Co', $csv);
+        $this->assertStringContainsString('export@example.com', $csv);
+        $this->assertStringContainsString('09998887777', $csv);
+        $this->assertStringContainsString('456 Export Ave', $csv);
+        $this->assertStringContainsString('Commercial', $csv);
+        $this->assertStringContainsString('250.25', $csv);
+        $this->assertStringNotContainsString('26-9602', $csv);
+        $this->assertStringNotContainsString('outofrange@example.com', $csv);
+    }
+
+    public function test_non_accounting_users_cannot_export_sales_csv(): void
+    {
+        $this->seed();
+
+        $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
+        $analyst = User::where('email', 'analyst@nppc.local')->firstOrFail();
+
+        $this->actingAs($receiving)
+            ->get('/accounting/export')
+            ->assertForbidden();
+
+        $this->actingAs($analyst)
+            ->get('/accounting/export')
+            ->assertForbidden();
     }
 
     public function test_date_range_filters_kpis_and_list(): void

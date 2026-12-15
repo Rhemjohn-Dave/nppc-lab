@@ -1,4 +1,5 @@
 import { Head, router } from '@inertiajs/react';
+import { Download } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import JoReferenceChip from '@/components/lims/jo-reference-chip';
 import LimsWorkspace from '@/components/lims/lims-workspace';
@@ -8,6 +9,7 @@ import QueueRangeNote from '@/components/queue-range-note';
 import TablePagination from '@/components/table-pagination';
 import WorkspaceHeader from '@/components/workspace-header';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { cn } from '@/lib/utils';
 
@@ -16,6 +18,10 @@ type OrderRow = {
     reference_no: string;
     customer_name: string;
     company_name: string | null;
+    customer_email: string | null;
+    customer_contact: string | null;
+    customer_address: string | null;
+    ownership_type: string | null;
     classification?: string | null;
     payment_mode: string | null;
     payment_mode_label: string;
@@ -173,6 +179,31 @@ export default function AccountingIndex({
         };
     }, []);
 
+    function exportCsv() {
+        const params = new URLSearchParams();
+        if (dateFrom) {
+            params.set('date_from', dateFrom);
+        }
+        if (dateTo) {
+            params.set('date_to', dateTo);
+        }
+        const nextQ = q.trim();
+        if (nextQ !== '') {
+            params.set('q', nextQ);
+        }
+        if (classification && classification !== 'all') {
+            params.set('classification', classification);
+        }
+        if (filters.payment_mode && filters.payment_mode !== 'all') {
+            params.set('payment_mode', filters.payment_mode);
+        }
+
+        const query = params.toString();
+        window.location.href = query
+            ? `/accounting/export?${query}`
+            : '/accounting/export';
+    }
+
     const modeTotal = Math.max(
         byPaymentMode.reduce((sum, row) => sum + row.count, 0),
         1,
@@ -218,6 +249,18 @@ export default function AccountingIndex({
                 <WorkspaceHeader
                     title="Sales monitor"
                     description="Billed totals from Head-approved job orders. Payment collection stays outside LMIS."
+                    actions={
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="gap-1.5"
+                            onClick={exportCsv}
+                        >
+                            <Download className="size-3.5" />
+                            Export CSV
+                        </Button>
+                    }
                 />
 
                 <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
@@ -513,6 +556,26 @@ export default function AccountingIndex({
                                                 {order.company_name ? (
                                                     <div className="text-xs text-slate-500">
                                                         {order.company_name}
+                                                    </div>
+                                                ) : null}
+                                                {order.ownership_type ? (
+                                                    <div className="text-[11px] text-slate-400">
+                                                        {order.ownership_type}
+                                                    </div>
+                                                ) : null}
+                                                {order.customer_contact ? (
+                                                    <div className="text-[11px] text-slate-500">
+                                                        {order.customer_contact}
+                                                    </div>
+                                                ) : null}
+                                                {order.customer_email ? (
+                                                    <div className="text-[11px] text-slate-500">
+                                                        {order.customer_email}
+                                                    </div>
+                                                ) : null}
+                                                {order.customer_address ? (
+                                                    <div className="text-[11px] text-slate-500">
+                                                        {order.customer_address}
                                                     </div>
                                                 ) : null}
                                                 {order.classification ? (
