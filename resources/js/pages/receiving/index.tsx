@@ -12,6 +12,7 @@ import TablePagination from '@/components/table-pagination';
 import WorkspaceHeader from '@/components/workspace-header';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useInertiaNavigation } from '@/hooks/use-inertia-navigation';
 import { LabQueueRealtime } from '@/hooks/use-lab-queue-realtime';
 import {
@@ -66,6 +67,8 @@ type Props = {
         in_analysis: number;
         reviewed: number;
     };
+    sendable_ids?: number[];
+    sendable_count?: number;
     filters: {
         q: string;
         status: string;
@@ -73,6 +76,14 @@ type Props = {
         day?: string;
     };
 };
+
+function isSendableOrder(order: Order): boolean {
+    return (
+        Boolean(order.can_receive) &&
+        !order.is_laboratory_services &&
+        order.samples_encode_complete !== false
+    );
+}
 
 const LAB_TIMEZONE = 'Asia/Manila';
 
@@ -163,24 +174,39 @@ function OrderActions({
     );
 }
 
-export default function ReceivingIndex({ orders, counts, filters }: Props) {
+export default function ReceivingIndex({
+    orders,
+    counts,
+    sendable_ids = [],
+    sendable_count = 0,
+    filters,
+}: Props) {
     const [query, setQuery] = useState(filters.q ?? '');
     const [printFlags, setPrintFlags] = useState<Record<number, boolean>>({});
-    const [confirmReceiveId, setConfirmReceiveId] = useState<number | null>(
-        null,
-    );
+    const [selected, setSelected] = useState<number[]>([]);
+    const [confirmBatch, setConfirmBatch] = useState(false);
     const [receiving, setReceiving] = useState(false);
     const { isRefreshing } = useInertiaNavigation();
     const sort = filters.sort === 'oldest' ? 'oldest' : 'newest';
 
-    const confirmOrder = useMemo(
-        () =>
-            confirmReceiveId === null
-                ? null
-                : (orders.data.find((order) => order.id === confirmReceiveId) ??
-                  null),
-        [confirmReceiveId, orders.data],
+    const pageSendableIds = useMemo(
+        () => orders.data.filter(isSendableOrder).map((order) => order.id),
+        [orders.data],
     );
+    const canSelect = sendable_count > 0 || pageSendableIds.length > 0;
+    const allPageSelected =
+        pageSendableIds.length > 0 &&
+        pageSendableIds.every((id) => selected.includes(id));
+    const allMatchingSelected =
+        sendable_ids.length > 0 &&
+        sendable_ids.every((id) => selected.includes(id)) &&
+        selected.length === sendable_ids.length;
+    const showSelectAllMatching =
+        canSelect &&
+        sendable_count > 0 &&
+        !allMatchingSelected &&
+        (pageSendableIds.length === 0 ||
+            (allPageSelected && sendable_count > pageSendableIds.length));
 
     useEffect(() => {
         setQuery(filters.q ?? '');
@@ -215,6 +241,7 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
         day?: string;
     }) {
         const day = next.day ?? filters.day ?? '';
+        setSelected([]);
 
         router.get(
             '/receiving',
@@ -231,23 +258,47 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
         );
     }
 
-    function markReceived() {
-        if (!confirmOrder) {
+    function toggleAll(checked: boolean) {
+        if (!checked) {
+            setSelected((current) =>
+                current.filter((id) => !pageSendableIds.includes(id)),
+            );
             return;
         }
 
-        setReceiving(true);
-        router.post(
-            `/receiving/${confirmOrder.id}/receive`,
-            {},
-            {
-                preserveScroll: true,
-                onFinish: () => {
-                    setReceiving(false);
-                    setConfirmReceiveId(null);
-                },
-            },
+        setSelected((current) => [
+            ...new Set([...current, ...pageSendableIds]),
+        ]);
+    }
+
+    function toggleOne(id: number, checked: boolean) {
+        setSelected((current) =>
+            checked
+                ? [...new Set([...current, id])]
+                : current.filter((value) => value !== id),
         );
+    }
+
+    function runBatch() {
+        setReceiving(true);
+
+        const payload = allMatchingSelected
+            ? {
+                  all_matching: true,
+                  q: filters.q || undefined,
+                  status: filters.status || undefined,
+                  day: filters.day || undefined,
+              }
+            : { job_order_ids: selected };
+
+        router.post('/receiving/receive-batch', payload, {
+            preserveScroll: true,
+            onFinish: () => {
+                setReceiving(false);
+                setConfirmBatch(false);
+                setSelected([]);
+            },
+        });
     }
 
     const statusChips = [
@@ -369,6 +420,15 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                         refreshLabel="Updating queue…"
                         actions={
                             <div className="flex flex-wrap items-center gap-2">
+                                {canSelect && selected.length > 0 ? (
+                                    <Button
+                                        size="sm"
+                                        className="h-8 bg-nppc-900 text-xs hover:bg-nppc-700"
+                                        onClick={() => setConfirmBatch(true)}
+                                    >
+                                        Send selected ({selected.length})
+                                    </Button>
+                                ) : null}
                                 <Button
                                     asChild
                                     size="sm"
@@ -393,8 +453,6 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                             </div>
                         }
                     />
-
-                    
 
                     <QueueSummaryCards
                         cards={summaryCards}
@@ -436,6 +494,52 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                                 applyFilters({ day: next, q: query.trim() })
                             }
                         />
+
+                        {canSelect && selected.length > 0 ? (
+                            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-nppc-900/20 bg-nppc-50 px-3 py-2.5">
+                                <p className="text-sm font-medium text-nppc-900">
+                                    {selected.length} Job Order
+                                    {selected.length === 1 ? '' : 's'} selected
+                                    {allMatchingSelected
+                                        ? ' (all matching)'
+                                        : ''}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                    <Button
+                                        variant="outline"
+                                        size="sm"
+                                        className="h-8 text-xs shadow-xs"
+                                        onClick={() => setSelected([])}
+                                    >
+                                        Clear
+                                    </Button>
+                                    <Button
+                                        size="sm"
+                                        className="h-8 bg-nppc-900 text-xs shadow-xs hover:bg-nppc-700"
+                                        onClick={() => setConfirmBatch(true)}
+                                    >
+                                        Send selected
+                                    </Button>
+                                </div>
+                            </div>
+                        ) : null}
+
+                        {showSelectAllMatching ? (
+                            <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-sm text-emerald-950">
+                                {pageSendableIds.length > 0 && allPageSelected
+                                    ? `All ${pageSendableIds.length} on this page selected. `
+                                    : `${sendable_count} Job Order${sendable_count === 1 ? '' : 's'} ready to send. `}
+                                <button
+                                    type="button"
+                                    className="font-semibold underline underline-offset-2"
+                                    onClick={() => setSelected(sendable_ids)}
+                                >
+                                    Select all {sendable_count} matching Job
+                                    Orders
+                                </button>
+                            </div>
+                        ) : null}
+
                         <QueueRangeNote
                             from={orders.from}
                             to={orders.to}
@@ -448,6 +552,7 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                     <div className="grid gap-2.5 md:hidden">
                         {orders.data.map((order) => {
                             const printed = printFlags[order.id] ?? false;
+                            const sendable = isSendableOrder(order);
 
                             return (
                                 <article
@@ -462,6 +567,25 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                                 >
                                     <div className="flex flex-wrap items-start justify-between gap-2">
                                         <div className="min-w-0 space-y-1">
+                                            {canSelect && sendable ? (
+                                                <div className="mb-1">
+                                                    <Checkbox
+                                                        checked={selected.includes(
+                                                            order.id,
+                                                        )}
+                                                        onCheckedChange={(
+                                                            checked,
+                                                        ) =>
+                                                            toggleOne(
+                                                                order.id,
+                                                                checked ===
+                                                                    true,
+                                                            )
+                                                        }
+                                                        aria-label={`Select ${order.reference_no}`}
+                                                    />
+                                                </div>
+                                            ) : null}
                                             <JoReferenceChip
                                                 referenceNo={
                                                     order.reference_no
@@ -547,9 +671,10 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                                         <OrderActions
                                             order={order}
                                             printed={printed}
-                                            onReceive={(row) =>
-                                                setConfirmReceiveId(row.id)
-                                            }
+                                            onReceive={(row) => {
+                                                setSelected([row.id]);
+                                                setConfirmBatch(true);
+                                            }}
                                         />
                                     </div>
                                 </article>
@@ -586,6 +711,25 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                             <table className="w-full min-w-[920px] border-collapse text-left text-xs">
                                 <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50/90">
                                     <tr className="select-none text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
+                                        {canSelect ? (
+                                            <th className="px-4 py-3">
+                                                <Checkbox
+                                                    checked={allPageSelected}
+                                                    onCheckedChange={(
+                                                        checked,
+                                                    ) =>
+                                                        toggleAll(
+                                                            checked === true,
+                                                        )
+                                                    }
+                                                    aria-label="Select all on page"
+                                                    disabled={
+                                                        pageSendableIds.length ===
+                                                        0
+                                                    }
+                                                />
+                                            </th>
+                                        ) : null}
                                         <th className="px-4 py-3">Reference</th>
                                         <th className="px-4 py-3">
                                             Customer &amp; account
@@ -610,6 +754,7 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                                         const awaitingHead = isAwaitingHead(
                                             order.status,
                                         );
+                                        const sendable = isSendableOrder(order);
 
                                         return (
                                             <tr
@@ -623,6 +768,27 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                                                         'bg-amber-50/30',
                                                 )}
                                             >
+                                                {canSelect ? (
+                                                    <td className="px-4 py-4 align-top">
+                                                        {sendable ? (
+                                                            <Checkbox
+                                                                checked={selected.includes(
+                                                                    order.id,
+                                                                )}
+                                                                onCheckedChange={(
+                                                                    checked,
+                                                                ) =>
+                                                                    toggleOne(
+                                                                        order.id,
+                                                                        checked ===
+                                                                            true,
+                                                                    )
+                                                                }
+                                                                aria-label={`Select ${order.reference_no}`}
+                                                            />
+                                                        ) : null}
+                                                    </td>
+                                                ) : null}
                                                 <td className="px-4 py-4 align-top whitespace-nowrap">
                                                     <JoReferenceChip
                                                         referenceNo={
@@ -701,11 +867,14 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                                                     <OrderActions
                                                         order={order}
                                                         printed={printed}
-                                                        onReceive={(row) =>
-                                                            setConfirmReceiveId(
+                                                        onReceive={(row) => {
+                                                            setSelected([
                                                                 row.id,
-                                                            )
-                                                        }
+                                                            ]);
+                                                            setConfirmBatch(
+                                                                true,
+                                                            );
+                                                        }}
                                                     />
                                                 </td>
                                             </tr>
@@ -714,7 +883,7 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
                                     {orders.data.length === 0 && (
                                         <tr>
                                             <td
-                                                colSpan={7}
+                                                colSpan={canSelect ? 8 : 7}
                                                 className="px-4 py-12 text-center"
                                             >
                                                 <p className="text-sm font-medium text-nppc-900">
@@ -752,51 +921,27 @@ export default function ReceivingIndex({ orders, counts, filters }: Props) {
             </NavigationLoadingShell>
 
             <ConfirmDialog
-                open={Boolean(confirmOrder)}
+                open={confirmBatch}
                 onOpenChange={(open) => {
                     if (!open && !receiving) {
-                        setConfirmReceiveId(null);
+                        setConfirmBatch(false);
                     }
                 }}
                 title={
-                    confirmOrder
-                        ? `Send ${confirmOrder.reference_no} to analysts?`
-                        : 'Send to analysts?'
+                    selected.length === 1
+                        ? 'Send 1 Job Order to analysts?'
+                        : `Send ${selected.length} Job Orders to analysts?`
                 }
                 description={
-                    confirmOrder &&
-                    !(printFlags[confirmOrder.id] ?? false)
-                        ? 'Samples are already on hand from intake. This assigns analyses to analysts and opens the job in their workspace. Print 3 JO copies for customer, accounting, and Head if you have not already.'
-                        : 'Samples are already on hand from intake. This assigns analyses to analysts and opens the job in their workspace.'
+                    allMatchingSelected
+                        ? 'Sends every matching approved Job Order under the current filters (all pages). Samples are already on hand from intake. This assigns analyses and opens the jobs in analyst workspaces.'
+                        : 'Samples are already on hand from intake. This assigns analyses to analysts and opens the jobs in their workspace. Print 3 JO copies for customer, accounting, and Head if you have not already.'
                 }
                 confirmLabel="Send to analysts"
                 processingLabel="Sending…"
                 processing={receiving}
-                onConfirm={markReceived}
-            >
-                {confirmOrder ? (
-                    <div className="rounded-lg border bg-nppc-page px-3 py-2 text-sm">
-                        <p>
-                            <span className="text-muted-foreground">
-                                Customer:{' '}
-                            </span>
-                            {confirmOrder.customer_name}
-                        </p>
-                        <p>
-                            <span className="text-muted-foreground">
-                                Estimated total:{' '}
-                            </span>
-                            {money(confirmOrder.total_cost)}
-                        </p>
-                        <p>
-                            <span className="text-muted-foreground">
-                                Tests:{' '}
-                            </span>
-                            {confirmOrder.analyses_count}
-                        </p>
-                    </div>
-                ) : null}
-            </ConfirmDialog>
+                onConfirm={runBatch}
+            />
         </>
     );
 }

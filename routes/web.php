@@ -60,6 +60,7 @@ Route::middleware(['auth', 'verified'])->group(function () {
 
     Route::middleware('role:receiving')->prefix('receiving')->name('receiving.')->group(function () {
         Route::get('/', [ReceivingController::class, 'index'])->name('index');
+        Route::post('/receive-batch', [ReceivingController::class, 'receiveBatch'])->name('receive-batch');
         Route::get('/bulk-orders', [ReceivingBulkOrderController::class, 'index'])->name('bulk-orders.index');
         Route::get('/bulk-orders/create', [ReceivingBulkOrderController::class, 'create'])->name('bulk-orders.create');
         Route::post('/bulk-orders', [ReceivingBulkOrderController::class, 'store'])->name('bulk-orders.store');

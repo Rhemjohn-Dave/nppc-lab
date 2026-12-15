@@ -1311,6 +1311,44 @@ class JobOrderService
     }
 
     /**
+     * Send multiple JO-approved jobs to analysts. Ineligible IDs are skipped.
+     *
+     * @param  iterable<int, int>  $jobOrderIds
+     */
+    public function receiveJobOrders(iterable $jobOrderIds, User $receiver): int
+    {
+        $ids = collect($jobOrderIds)->unique()->values()->all();
+        if ($ids === []) {
+            return 0;
+        }
+
+        $orders = JobOrder::query()
+            ->whereIn('id', $ids)
+            ->with('samples')
+            ->get();
+
+        $count = 0;
+        foreach ($orders as $order) {
+            if ($order->is_laboratory_services) {
+                continue;
+            }
+
+            if (! $order->status->canReceiveSamples()) {
+                continue;
+            }
+
+            if ($order->is_receiving_bulk && ! $this->samplesEncodeComplete($order)) {
+                continue;
+            }
+
+            $this->receive($order, $receiver);
+            $count++;
+        }
+
+        return $count;
+    }
+
+    /**
      * Receiving-bulk JOs may fill sample names/details until Send to analysts.
      */
     public function canEncodeSampleDetails(JobOrder $jobOrder): bool

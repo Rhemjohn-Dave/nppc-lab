@@ -11,6 +11,7 @@ use App\Services\JobOrderService;
 use App\Support\BulkSampleRemarks;
 use App\Support\JobOrderFormPresenter;
 use App\Support\RfaPdfExporter;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response as HttpResponse;
@@ -24,57 +25,17 @@ class ReceivingController extends Controller
 
     public function index(Request $request): Response
     {
-        $statusFilter = $request->string('status')->toString();
-        $search = trim($request->string('q')->toString());
-        $sort = $request->string('sort')->toString();
-        if (! in_array($sort, ['oldest', 'newest'], true)) {
-            $sort = 'newest';
-        }
+        $filters = $this->receivingQueueFilters($request);
+        $statusFilter = $filters['status'];
+        $search = $filters['q'];
+        $sort = $filters['sort'];
+        $day = $filters['day'];
+        $dayRange = $filters['day_range'];
 
-        $day = $request->string('day')->toString();
-        $dayRange = null;
-        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && checkdate((int) substr($day, 5, 2), (int) substr($day, 8, 2), (int) substr($day, 0, 4))) {
-            $labStart = Carbon::createFromFormat('Y-m-d', $day, (string) config('app.lab_timezone', 'Asia/Manila'))->startOfDay();
-            $appTz = (string) config('app.timezone', 'UTC');
-            $dayRange = [$labStart->copy()->timezone($appTz), $labStart->copy()->endOfDay()->timezone($appTz)];
-        } else {
-            $day = '';
-        }
-
-        $intakeStatuses = [
-            JobOrderStatus::DraftSubmitted,
-            JobOrderStatus::PendingJoApproval,
-            JobOrderStatus::Priced,
-            JobOrderStatus::JoApproved,
-        ];
-        if ($dayRange !== null) {
-            $intakeStatuses[] = JobOrderStatus::InAnalysis;
-            $intakeStatuses[] = JobOrderStatus::PendingReview;
-        }
-
-        // Bulk drafts live under Receiving → Bulk order until finished.
-        $intakeQuery = JobOrder::query()
-            ->whereIn('status', $intakeStatuses)
-            ->where('is_bulk_draft', false);
-        $sentQuery = JobOrder::query()->whereIn('status', [
-            JobOrderStatus::InAnalysis,
-            JobOrderStatus::PendingReview,
-        ]);
-        $reviewedQuery = JobOrder::query()
-            ->whereNotNull('reviewed_at')
-            ->where('status', JobOrderStatus::ReadyForPickup);
-
-        if ($dayRange !== null) {
-            $intakeQuery->whereBetween('created_at', $dayRange);
-            $sentQuery->whereBetween('created_at', $dayRange);
-            $reviewedQuery->whereBetween('created_at', $dayRange);
-        }
+        [$intakeQuery, $sentQuery, $reviewedQuery] = $this->receivingQueueBaseQueries($dayRange);
 
         $showingReviewed = $statusFilter === 'reviewed';
         $showingSent = $statusFilter === JobOrderStatus::InAnalysis->value;
-        $baseQuery = $showingReviewed
-            ? $reviewedQuery
-            : ($showingSent ? $sentQuery : $intakeQuery);
 
         $counts = [
             'all' => (clone $intakeQuery)->count(),
@@ -94,45 +55,9 @@ class ReceivingController extends Controller
             'reviewed' => (clone $reviewedQuery)->count(),
         ];
 
-        $orders = (clone $baseQuery)
+        $orders = $this->receivingFilteredOrdersQuery($statusFilter, $search, $dayRange, $sort)
             ->withCount(['analyses', 'samples'])
             ->with(['samples:id,job_order_id,description'])
-            ->when(
-                ! $showingReviewed && ! $showingSent && in_array($statusFilter, [
-                    JobOrderStatus::DraftSubmitted->value,
-                    JobOrderStatus::PendingJoApproval->value,
-                    JobOrderStatus::JoApproved->value,
-                ], true),
-                function ($query) use ($statusFilter) {
-                    if ($statusFilter === JobOrderStatus::PendingJoApproval->value) {
-                        return $query->whereIn('status', [
-                            JobOrderStatus::PendingJoApproval,
-                            JobOrderStatus::Priced,
-                        ]);
-                    }
-
-                    return $query->where('status', $statusFilter);
-                },
-            )
-            ->when($search !== '', function ($query) use ($search) {
-                $query->where(function ($inner) use ($search) {
-                    $inner->where('reference_no', 'like', "%{$search}%")
-                        ->orWhere('customer_name', 'like', "%{$search}%")
-                        ->orWhere('company_name', 'like', "%{$search}%")
-                        ->orWhere('customer_email', 'like', "%{$search}%")
-                        ->orWhere('customer_contact', 'like', "%{$search}%");
-                });
-            })
-            ->when($showingReviewed, function ($query) use ($sort) {
-                return $sort === 'oldest'
-                    ? $query->oldest('reviewed_at')
-                    : $query->latest('reviewed_at');
-            })
-            ->when(! $showingReviewed, function ($query) use ($sort) {
-                return $sort === 'oldest'
-                    ? $query->oldest()
-                    : $query->latest();
-            })
             ->paginate(15)
             ->withQueryString()
             ->through(function (JobOrder $order) {
@@ -186,9 +111,13 @@ class ReceivingController extends Controller
                 ];
             });
 
+        $sendableIds = $this->eligibleReceiveIds($statusFilter, $search, $dayRange);
+
         return Inertia::render('receiving/index', [
             'orders' => $orders,
             'counts' => $counts,
+            'sendable_ids' => $sendableIds,
+            'sendable_count' => count($sendableIds),
             'filters' => [
                 'q' => $search,
                 'status' => $statusFilter,
@@ -474,6 +403,39 @@ class ReceivingController extends Controller
         return redirect()->route('receiving.index')->with('success', "Job order {$jobOrder->reference_no} sent to analysts and assigned.");
     }
 
+    public function receiveBatch(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'job_order_ids' => ['required_without:all_matching', 'array', 'min:1'],
+            'job_order_ids.*' => ['integer', 'exists:job_orders,id'],
+            'all_matching' => ['sometimes', 'boolean'],
+            'q' => ['nullable', 'string'],
+            'status' => ['nullable', 'string'],
+            'day' => ['nullable', 'string'],
+        ]);
+
+        if ($request->boolean('all_matching')) {
+            $filters = $this->receivingQueueFilters($request);
+            $ids = $this->eligibleReceiveIds(
+                $filters['status'],
+                $filters['q'],
+                $filters['day_range'],
+            );
+        } else {
+            $ids = $data['job_order_ids'] ?? [];
+        }
+
+        $count = $this->jobOrders->receiveJobOrders($ids, $request->user());
+
+        return redirect()
+            ->route('receiving.index', array_filter([
+                'q' => $data['q'] ?? null,
+                'status' => $data['status'] ?? null,
+                'day' => $data['day'] ?? null,
+            ], fn ($value) => $value !== null && $value !== ''))
+            ->with('success', "{$count} job order(s) sent to analysts.");
+    }
+
     public function print(Request $request, JobOrder $jobOrder): Response
     {
         $this->assertCanPrintRfa($jobOrder);
@@ -525,6 +487,169 @@ class ReceivingController extends Controller
             403,
             'Print the Job Order / RFA after Head approves the JO (3 copies: customer, accounting, Head).',
         );
+    }
+
+    /**
+     * @return array{q: string, status: string, sort: string, day: string, day_range: array{0: Carbon, 1: Carbon}|null}
+     */
+    private function receivingQueueFilters(Request $request): array
+    {
+        $statusFilter = $request->string('status')->toString();
+        $search = trim($request->string('q')->toString());
+        $sort = $request->string('sort')->toString();
+        if (! in_array($sort, ['oldest', 'newest'], true)) {
+            $sort = 'newest';
+        }
+
+        $day = $request->string('day')->toString();
+        $dayRange = null;
+        if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $day) && checkdate((int) substr($day, 5, 2), (int) substr($day, 8, 2), (int) substr($day, 0, 4))) {
+            $labStart = Carbon::createFromFormat('Y-m-d', $day, (string) config('app.lab_timezone', 'Asia/Manila'))->startOfDay();
+            $appTz = (string) config('app.timezone', 'UTC');
+            $dayRange = [$labStart->copy()->timezone($appTz), $labStart->copy()->endOfDay()->timezone($appTz)];
+        } else {
+            $day = '';
+        }
+
+        return [
+            'q' => $search,
+            'status' => $statusFilter,
+            'sort' => $sort,
+            'day' => $day,
+            'day_range' => $dayRange,
+        ];
+    }
+
+    /**
+     * @param  array{0: Carbon, 1: Carbon}|null  $dayRange
+     * @return array{0: Builder, 1: Builder, 2: Builder}
+     */
+    private function receivingQueueBaseQueries(?array $dayRange): array
+    {
+        $intakeStatuses = [
+            JobOrderStatus::DraftSubmitted,
+            JobOrderStatus::PendingJoApproval,
+            JobOrderStatus::Priced,
+            JobOrderStatus::JoApproved,
+        ];
+        if ($dayRange !== null) {
+            $intakeStatuses[] = JobOrderStatus::InAnalysis;
+            $intakeStatuses[] = JobOrderStatus::PendingReview;
+        }
+
+        // Bulk drafts live under Receiving → Bulk order until finished.
+        $intakeQuery = JobOrder::query()
+            ->whereIn('status', $intakeStatuses)
+            ->where('is_bulk_draft', false);
+        $sentQuery = JobOrder::query()->whereIn('status', [
+            JobOrderStatus::InAnalysis,
+            JobOrderStatus::PendingReview,
+        ]);
+        $reviewedQuery = JobOrder::query()
+            ->whereNotNull('reviewed_at')
+            ->where('status', JobOrderStatus::ReadyForPickup);
+
+        if ($dayRange !== null) {
+            $intakeQuery->whereBetween('created_at', $dayRange);
+            $sentQuery->whereBetween('created_at', $dayRange);
+            $reviewedQuery->whereBetween('created_at', $dayRange);
+        }
+
+        return [$intakeQuery, $sentQuery, $reviewedQuery];
+    }
+
+    /**
+     * @param  array{0: Carbon, 1: Carbon}|null  $dayRange
+     */
+    private function receivingFilteredOrdersQuery(
+        string $statusFilter,
+        string $search,
+        ?array $dayRange,
+        string $sort = 'newest',
+    ): Builder {
+        [$intakeQuery, $sentQuery, $reviewedQuery] = $this->receivingQueueBaseQueries($dayRange);
+
+        $showingReviewed = $statusFilter === 'reviewed';
+        $showingSent = $statusFilter === JobOrderStatus::InAnalysis->value;
+        $baseQuery = $showingReviewed
+            ? $reviewedQuery
+            : ($showingSent ? $sentQuery : $intakeQuery);
+
+        return $baseQuery
+            ->when(
+                ! $showingReviewed && ! $showingSent && in_array($statusFilter, [
+                    JobOrderStatus::DraftSubmitted->value,
+                    JobOrderStatus::PendingJoApproval->value,
+                    JobOrderStatus::JoApproved->value,
+                ], true),
+                function ($query) use ($statusFilter) {
+                    if ($statusFilter === JobOrderStatus::PendingJoApproval->value) {
+                        return $query->whereIn('status', [
+                            JobOrderStatus::PendingJoApproval,
+                            JobOrderStatus::Priced,
+                        ]);
+                    }
+
+                    return $query->where('status', $statusFilter);
+                },
+            )
+            ->when($search !== '', function ($query) use ($search) {
+                $query->where(function ($inner) use ($search) {
+                    $inner->where('reference_no', 'like', "%{$search}%")
+                        ->orWhere('customer_name', 'like', "%{$search}%")
+                        ->orWhere('company_name', 'like', "%{$search}%")
+                        ->orWhere('customer_email', 'like', "%{$search}%")
+                        ->orWhere('customer_contact', 'like', "%{$search}%");
+                });
+            })
+            ->when($showingReviewed, function ($query) use ($sort) {
+                return $sort === 'oldest'
+                    ? $query->oldest('reviewed_at')
+                    : $query->latest('reviewed_at');
+            })
+            ->when(! $showingReviewed, function ($query) use ($sort) {
+                return $sort === 'oldest'
+                    ? $query->oldest()
+                    : $query->latest();
+            });
+    }
+
+    /**
+     * Sendable JO ids under the current receiving queue filters (all pages).
+     *
+     * @param  array{0: Carbon, 1: Carbon}|null  $dayRange
+     * @return list<int>
+     */
+    private function eligibleReceiveIds(string $statusFilter, string $search, ?array $dayRange): array
+    {
+        if (
+            $statusFilter === 'reviewed'
+            || $statusFilter === JobOrderStatus::InAnalysis->value
+        ) {
+            return [];
+        }
+
+        return $this->receivingFilteredOrdersQuery($statusFilter, $search, $dayRange)
+            ->with(['samples:id,job_order_id,description'])
+            ->get()
+            ->filter(fn (JobOrder $order) => $this->isReceivableOrder($order))
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->values()
+            ->all();
+    }
+
+    private function isReceivableOrder(JobOrder $order): bool
+    {
+        if ($order->is_laboratory_services) {
+            return false;
+        }
+
+        if (! $order->status->canReceiveSamples()) {
+            return false;
+        }
+
+        return $this->jobOrders->samplesEncodeComplete($order);
     }
 
 }
