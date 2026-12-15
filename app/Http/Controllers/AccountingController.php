@@ -65,7 +65,13 @@ class AccountingController extends Controller
                 'Status',
             ]);
 
+            $totalDiscount = 0.0;
+            $totalNet = 0.0;
+
             foreach ($payload['rows'] as $row) {
+                $totalDiscount += (float) $row['discount_amount'];
+                $totalNet += (float) $row['total_cost'];
+
                 fputcsv($handle, [
                     $row['reference_no'],
                     $row['jo_approved_at'] ?? '',
@@ -83,6 +89,24 @@ class AccountingController extends Controller
                     $row['status_label'],
                 ]);
             }
+
+            fputcsv($handle, []);
+            fputcsv($handle, [
+                'Total sales',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                '',
+                number_format(round($totalDiscount, 2), 2, '.', ''),
+                number_format(round($totalNet, 2), 2, '.', ''),
+                '',
+            ]);
 
             fclose($handle);
         }, $filename, [

@@ -133,6 +133,7 @@ class AccountingSalesMonitorTest extends TestCase
         $this->assertStringContainsString('456 Export Ave', $csv);
         $this->assertStringContainsString('Commercial', $csv);
         $this->assertStringContainsString('250.25', $csv);
+        $this->assertStringContainsString('Total sales', $csv);
         $this->assertStringNotContainsString('26-9602', $csv);
         $this->assertStringNotContainsString('outofrange@example.com', $csv);
     }
