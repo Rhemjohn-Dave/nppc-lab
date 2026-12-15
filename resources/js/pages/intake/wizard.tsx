@@ -109,7 +109,32 @@ type Prefill = {
     customer_address?: string | null;
     company_name?: string | null;
     ownership_type?: string | null;
+    sample_collected_by?: string | null;
+    wastewater_source?: string | null;
 };
+
+function splitPrefillSampleSource(value?: string | null): {
+    wastewaterSource: string;
+    wastewaterSourceOther: string;
+} {
+    const raw = (value ?? '').trim();
+    if (!raw) {
+        return { wastewaterSource: '', wastewaterSourceOther: '' };
+    }
+
+    if (raw === 'Others') {
+        return { wastewaterSource: 'Others', wastewaterSourceOther: '' };
+    }
+
+    if (raw.startsWith('Others:')) {
+        return {
+            wastewaterSource: 'Others',
+            wastewaterSourceOther: raw.slice('Others:'.length).trim(),
+        };
+    }
+
+    return { wastewaterSource: raw, wastewaterSourceOther: '' };
+}
 
 type Options = {
     ownership: string[];
@@ -626,11 +651,17 @@ export default function IntakeWizard({
     const [step, setStep] = useState(0);
     const [requestKind, setRequestKind] = useState<
         'analysis' | 'laboratory_services' | ''
-    >('');
+    >('analysis');
     const isLaboratoryServices = requestKind === 'laboratory_services';
     const [submitting, setSubmitting] = useState(false);
     const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
     const [submitConfirmOpen, setSubmitConfirmOpen] = useState(false);
+    const [billingContactConfirmOpen, setBillingContactConfirmOpen] =
+        useState(false);
+    const [billingContactDraft, setBillingContactDraft] = useState('');
+    const [billingContactError, setBillingContactError] = useState<
+        string | null
+    >(null);
     const [attemptedContinue, setAttemptedContinue] = useState(false);
     const [mobileSummaryOpen, setMobileSummaryOpen] = useState(false);
     const [customer, setCustomer] = useState({
@@ -645,7 +676,9 @@ export default function IntakeWizard({
     );
     const [samplingDate, setSamplingDate] = useState('');
     const [samplingTime, setSamplingTime] = useState('');
-    const [sampleCollectedBy, setSampleCollectedBy] = useState('');
+    const [sampleCollectedBy, setSampleCollectedBy] = useState(
+        prefill.sample_collected_by ?? '',
+    );
     const [samplingSite, setSamplingSite] = useState('');
     const [specimen, setSpecimen] = useState('');
     const [paymentMode, setPaymentMode] = useState('');
@@ -654,8 +687,15 @@ export default function IntakeWizard({
     const [sterileBottle, setSterileBottle] = useState(false);
     const [potabilityOpen, setPotabilityOpen] = useState(false);
     const [sampleStorageTemp, setSampleStorageTemp] = useState('');
-    const [wastewaterSource, setWastewaterSource] = useState('');
-    const [wastewaterSourceOther, setWastewaterSourceOther] = useState('');
+    const prefillSampleSource = splitPrefillSampleSource(
+        prefill.wastewater_source,
+    );
+    const [wastewaterSource, setWastewaterSource] = useState(
+        prefillSampleSource.wastewaterSource,
+    );
+    const [wastewaterSourceOther, setWastewaterSourceOther] = useState(
+        prefillSampleSource.wastewaterSourceOther,
+    );
     /** Sample index that tried FO2 panel without a Sample description kind. */
     const [fo2NeedsKindSample, setFo2NeedsKindSample] = useState<number | null>(
         null,
@@ -1647,8 +1687,14 @@ export default function IntakeWizard({
                 return false;
             }
 
-            if (paymentMode === 'billing_partial' && !paymentTerms) {
-                return false;
+            if (paymentMode === 'billing_partial') {
+                if (!paymentTerms) {
+                    return false;
+                }
+
+                if (!customer.customer_contact.trim()) {
+                    return false;
+                }
             }
 
             return true;
@@ -1701,6 +1747,13 @@ export default function IntakeWizard({
         }
 
         if (step === 1 && !canContinue()) {
+            if (
+                paymentMode === 'billing_partial' &&
+                !customer.customer_contact.trim()
+            ) {
+                return 'Confirm a contact number for Billing / Partial.';
+            }
+
             if (paymentMode === 'billing_partial' && !paymentTerms) {
                 return 'Select 15 or 30 day terms for Billing / Partial.';
             }
@@ -1756,9 +1809,39 @@ export default function IntakeWizard({
         });
     }
 
+    function openBillingContactConfirm() {
+        setBillingContactDraft(customer.customer_contact);
+        setBillingContactError(null);
+        setBillingContactConfirmOpen(true);
+    }
+
+    function confirmBillingContact() {
+        const trimmed = billingContactDraft.trim();
+        if (!trimmed) {
+            setBillingContactError(
+                'Enter a contact number for Billing / Partial.',
+            );
+            return;
+        }
+
+        setCustomer((current) => ({
+            ...current,
+            customer_contact: trimmed,
+        }));
+        setBillingContactError(null);
+        setBillingContactConfirmOpen(false);
+    }
+
     function goNext() {
         if (!canContinue()) {
             setAttemptedContinue(true);
+            if (
+                step === 1 &&
+                paymentMode === 'billing_partial' &&
+                !customer.customer_contact.trim()
+            ) {
+                openBillingContactConfirm();
+            }
             scrollToFirstIntakeIssue();
             return;
         }
@@ -2908,11 +2991,19 @@ export default function IntakeWizard({
                                                                     option.value,
                                                                 );
                                                                 if (
-                                                                    option.value !==
+                                                                    option.value ===
                                                                     'billing_partial'
                                                                 ) {
+                                                                    openBillingContactConfirm();
+                                                                } else {
                                                                     setPaymentTerms(
                                                                         '',
+                                                                    );
+                                                                    setBillingContactConfirmOpen(
+                                                                        false,
+                                                                    );
+                                                                    setBillingContactError(
+                                                                        null,
                                                                     );
                                                                 }
                                                             }}
@@ -2965,9 +3056,25 @@ export default function IntakeWizard({
                                                             ),
                                                         )}
                                                     </div>
+                                                    {attemptedContinue &&
+                                                    paymentMode ===
+                                                        'billing_partial' &&
+                                                    !paymentTerms ? (
+                                                        <IntakeAlert
+                                                            variant="error"
+                                                            className="mt-1.5"
+                                                            data-intake-error=""
+                                                            role="alert"
+                                                        >
+                                                            Select 15 or 30 day
+                                                            terms for Billing /
+                                                            Partial.
+                                                        </IntakeAlert>
+                                                    ) : null}
                                                     {errors?.payment_terms ? (
                                                         <IntakeAlert
                                                             variant="error"
+                                                            className="mt-1.5"
                                                             data-intake-error=""
                                                         >
                                                             {
@@ -3980,7 +4087,7 @@ export default function IntakeWizard({
 
                     <IntakeStickyFooter
                         hint={
-                            step > 1 && stepError(step) ? (
+                            step >= 1 && stepError(step) ? (
                                 <IntakeAlert variant="warning">
                                     {stepError(step)}
                                 </IntakeAlert>
@@ -4099,6 +4206,52 @@ export default function IntakeWizard({
                     router.visit('/intake');
                 }}
             />
+
+            <ConfirmDialog
+                open={billingContactConfirmOpen}
+                onOpenChange={(open) => {
+                    setBillingContactConfirmOpen(open);
+                    if (!open) {
+                        setBillingContactError(null);
+                    }
+                }}
+                title="Confirm contact number"
+                description="Billing / Partial needs a reachable phone number. Check that this is correct, or update it before continuing."
+                confirmLabel="Use this number"
+                cancelLabel="Cancel"
+                error={billingContactError}
+                onConfirm={confirmBillingContact}
+            >
+                <div className="space-y-2">
+                    <Label
+                        htmlFor="billing_contact_confirm"
+                        className="text-sm font-medium text-slate-700"
+                    >
+                        Contact phone number{' '}
+                        <span className="text-rose-600">*</span>
+                    </Label>
+                    <Input
+                        id="billing_contact_confirm"
+                        type="tel"
+                        autoComplete="tel"
+                        autoFocus
+                        className="h-10 w-full border-slate-200 bg-white text-sm"
+                        value={billingContactDraft}
+                        onChange={(e) => {
+                            setBillingContactDraft(e.target.value);
+                            if (billingContactError) {
+                                setBillingContactError(null);
+                            }
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                                e.preventDefault();
+                                confirmBillingContact();
+                            }
+                        }}
+                    />
+                </div>
+            </ConfirmDialog>
 
             <ConfirmDialog
                 open={submitConfirmOpen}

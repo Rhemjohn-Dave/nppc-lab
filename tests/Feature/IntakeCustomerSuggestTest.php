@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Customer;
+use App\Models\JobOrder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -75,7 +76,85 @@ class IntakeCustomerSuggestTest extends TestCase
                 ->where('prefill.customer_contact', '09171110001')
                 ->where('prefill.customer_address', 'Bacolod City')
                 ->where('prefill.company_name', 'Farm Chosen')
-                ->where('prefill.ownership_type', 'Private'));
+                ->where('prefill.ownership_type', 'Private')
+                ->where('prefill.sample_collected_by', null)
+                ->where('prefill.wastewater_source', null));
+    }
+
+    public function test_returning_customer_prefills_last_sample_collector_and_source(): void
+    {
+        $this->seed();
+
+        $customer = Customer::query()->create([
+            'customer_name' => 'Rhemjohn Customer',
+            'customer_email' => 'rhemjohn@example.com',
+            'customer_contact' => '09178880008',
+            'customer_address' => 'Silay City',
+            'company_name' => 'Rhem Farm',
+            'ownership_type' => 'Private',
+        ]);
+
+        JobOrder::query()->create([
+            'reference_no' => '26-8001',
+            'customer_name' => $customer->customer_name,
+            'customer_email' => $customer->customer_email,
+            'customer_contact' => $customer->customer_contact,
+            'status' => 'draft_submitted',
+            'total_cost' => 0,
+            'is_laboratory_services' => false,
+            'sample_collected_by' => 'Older Collector',
+            'wastewater_source' => 'Tank',
+        ]);
+
+        JobOrder::query()->create([
+            'reference_no' => '26-8002',
+            'customer_name' => $customer->customer_name,
+            'customer_email' => $customer->customer_email,
+            'customer_contact' => $customer->customer_contact,
+            'status' => 'draft_submitted',
+            'total_cost' => 0,
+            'is_laboratory_services' => false,
+            'sample_collected_by' => 'Rhemjohn Dave',
+            'wastewater_source' => 'Others: Spring box',
+        ]);
+
+        $this->get(route('intake.create', ['customer_id' => $customer->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('intake/wizard')
+                ->where('prefill.customer_email', 'rhemjohn@example.com')
+                ->where('prefill.sample_collected_by', 'Rhemjohn Dave')
+                ->where('prefill.wastewater_source', 'Others: Spring box'));
+    }
+
+    public function test_laboratory_services_history_does_not_prefill_sampling_fields(): void
+    {
+        $this->seed();
+
+        $customer = Customer::query()->create([
+            'customer_name' => 'Lab Services Only',
+            'customer_email' => 'labsvc@example.com',
+            'customer_contact' => '09179990009',
+        ]);
+
+        JobOrder::query()->create([
+            'reference_no' => '26-8003',
+            'customer_name' => $customer->customer_name,
+            'customer_email' => $customer->customer_email,
+            'customer_contact' => $customer->customer_contact,
+            'status' => 'draft_submitted',
+            'total_cost' => 0,
+            'is_laboratory_services' => true,
+            'sample_collected_by' => 'Should Not Prefill',
+            'wastewater_source' => 'Faucet',
+        ]);
+
+        $this->get(route('intake.create', ['customer_id' => $customer->id]))
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('intake/wizard')
+                ->where('prefill.sample_collected_by', null)
+                ->where('prefill.wastewater_source', null));
     }
 
     public function test_ambiguous_lookup_requires_suggestion_pick(): void

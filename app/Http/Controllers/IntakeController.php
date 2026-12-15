@@ -167,19 +167,69 @@ class IntakeController extends Controller
      *     customer_contact: ?string,
      *     customer_address: ?string,
      *     company_name: ?string,
-     *     ownership_type: ?string
+     *     ownership_type: ?string,
+     *     sample_collected_by: ?string,
+     *     wastewater_source: ?string
      * }
      */
     private function prefillFromRecord(Customer|JobOrder $record): array
     {
-        return [
+        $prefill = [
             'customer_name' => $record->customer_name ?: null,
             'customer_email' => $record->customer_email ?: null,
             'customer_contact' => $record->customer_contact ?: null,
             'customer_address' => $record->customer_address ?: null,
             'company_name' => $record->company_name ?: null,
             'ownership_type' => $record->ownership_type ?: null,
+            'sample_collected_by' => null,
+            'wastewater_source' => null,
         ];
+
+        if ($record instanceof JobOrder) {
+            if (! $record->is_laboratory_services) {
+                $prefill['sample_collected_by'] = $record->sample_collected_by ?: null;
+                $prefill['wastewater_source'] = $record->wastewater_source ?: null;
+            }
+
+            return $prefill;
+        }
+
+        $prior = $this->latestSampleAnalysisJobOrderFor(
+            $record->customer_email,
+            $record->customer_contact,
+        );
+
+        if ($prior) {
+            $prefill['sample_collected_by'] = $prior->sample_collected_by ?: null;
+            $prefill['wastewater_source'] = $prior->wastewater_source ?: null;
+        }
+
+        return $prefill;
+    }
+
+    /**
+     * Latest sample-analysis JO for the same customer identity (email, else contact).
+     */
+    private function latestSampleAnalysisJobOrderFor(?string $email, ?string $contact): ?JobOrder
+    {
+        $email = is_string($email) ? trim($email) : '';
+        $contact = is_string($contact) ? trim($contact) : '';
+
+        if ($email === '' && $contact === '') {
+            return null;
+        }
+
+        $query = JobOrder::query()
+            ->where('is_laboratory_services', false)
+            ->latest('id');
+
+        if ($email !== '') {
+            $query->where('customer_email', $email);
+        } else {
+            $query->where('customer_contact', $contact);
+        }
+
+        return $query->first();
     }
 
     /**
@@ -189,7 +239,9 @@ class IntakeController extends Controller
      *     customer_contact: ?string,
      *     customer_address: ?string,
      *     company_name: ?string,
-     *     ownership_type: ?string
+     *     ownership_type: ?string,
+     *     sample_collected_by: ?string,
+     *     wastewater_source: ?string
      * }
      */
     private function resolveIntakePrefill(Request $request): array
@@ -201,6 +253,8 @@ class IntakeController extends Controller
             'customer_address' => null,
             'company_name' => null,
             'ownership_type' => null,
+            'sample_collected_by' => null,
+            'wastewater_source' => null,
         ];
 
         $customerId = $request->integer('customer_id');
@@ -465,6 +519,14 @@ class IntakeController extends Controller
         ) {
             return back()->withErrors([
                 'payment_terms' => 'Select payment terms (15 or 30 days) for Billing/Partial.',
+            ])->withInput();
+        }
+
+        if (($data['payment_mode'] ?? null) === PaymentMode::BillingPartial->value
+            && trim((string) ($data['customer_contact'] ?? '')) === ''
+        ) {
+            return back()->withErrors([
+                'customer_contact' => 'Enter a contact number for Billing/Partial.',
             ])->withInput();
         }
 

@@ -25,6 +25,7 @@ class JobOrderSamplingPaymentTest extends TestCase
         $this->post('/intake/job-orders', [
             'customer_name' => 'Payment Customer',
             'customer_email' => 'pay@example.com',
+            'customer_contact' => '09171234567',
             'classification' => 'Potability',
             'sampling_site' => 'Barangay hall deep well',
             'payment_mode' => PaymentMode::BillingPartial->value,
@@ -59,6 +60,7 @@ class JobOrderSamplingPaymentTest extends TestCase
             ->post('/intake/job-orders', [
                 'customer_name' => 'Missing Terms',
                 'customer_email' => 'terms@example.com',
+                'customer_contact' => '09171234567',
                 'payment_mode' => PaymentMode::BillingPartial->value,
                 'samples' => [
                     ['description' => 'Sample', 'matrix' => 'Liquid'],
@@ -67,6 +69,27 @@ class JobOrderSamplingPaymentTest extends TestCase
             ])
             ->assertRedirect('/intake/create')
             ->assertSessionHasErrors('payment_terms');
+    }
+
+    public function test_billing_partial_requires_customer_contact(): void
+    {
+        $this->seed();
+
+        $type = AnalysisType::query()->where('code', 'WW-08')->firstOrFail();
+
+        $this->from('/intake/create')
+            ->post('/intake/job-orders', [
+                'customer_name' => 'Missing Contact',
+                'customer_email' => 'nocontact@example.com',
+                'payment_mode' => PaymentMode::BillingPartial->value,
+                'payment_terms' => PaymentTerms::Days15->value,
+                'samples' => [
+                    ['description' => 'Sample', 'matrix' => 'Liquid'],
+                ],
+                'analysis_type_ids' => [$type->id],
+            ])
+            ->assertRedirect('/intake/create')
+            ->assertSessionHasErrors('customer_contact');
     }
 
     public function test_cash_payment_clears_terms(): void
@@ -78,11 +101,16 @@ class JobOrderSamplingPaymentTest extends TestCase
         $this->post('/intake/job-orders', [
             'customer_name' => 'Cash Customer',
             'customer_email' => 'cash@example.com',
+            'classification' => 'Potability',
             'sampling_site' => 'Plant gate',
             'payment_mode' => PaymentMode::Cash->value,
             'payment_terms' => PaymentTerms::Days15->value,
             'samples' => [
-                ['description' => 'Sample', 'matrix' => 'Liquid'],
+                [
+                    'classification' => 'Potability',
+                    'description' => 'Sample',
+                    'matrix' => 'Liquid',
+                ],
             ],
             'analysis_type_ids' => [$type->id],
         ])->assertRedirect();
@@ -106,9 +134,14 @@ class JobOrderSamplingPaymentTest extends TestCase
         $this->post('/intake/job-orders', [
             'customer_name' => 'Check Customer',
             'customer_email' => 'check@example.com',
+            'classification' => 'Potability',
             'payment_mode' => PaymentMode::Check->value,
             'samples' => [
-                ['description' => 'Sample', 'matrix' => 'Liquid'],
+                [
+                    'classification' => 'Potability',
+                    'description' => 'Sample',
+                    'matrix' => 'Liquid',
+                ],
             ],
             'analysis_type_ids' => [$type->id],
         ])->assertRedirect();
