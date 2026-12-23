@@ -101,6 +101,7 @@ class ResultSheetFacts
 
         $sample = self::reportSample($report);
         $bulk = (bool) $report->jobOrder->is_receiving_bulk && $sample instanceof Sample;
+        $formCode = self::formCode($report);
         $groups = self::GROUPS;
         if ($bulk) {
             foreach (self::BULK_REPLACED_KEYS as $replaced) {
@@ -122,7 +123,7 @@ class ResultSheetFacts
                 continue;
             }
 
-            $facts[] = self::present($key, $group['type'], $label, $report->jobOrder, $bulk ? $sample : null);
+            $facts[] = self::present($key, $group['type'], $label, $report->jobOrder, $bulk ? $sample : null, $formCode);
         }
 
         return $facts;
@@ -143,10 +144,30 @@ class ResultSheetFacts
         return $sample instanceof Sample ? $sample : null;
     }
 
+    private static function formCode(AnalysisResultReport $report): ?string
+    {
+        $form = $report->controlledForm;
+        if (is_object($form) && isset($form->form_code)) {
+            $code = trim((string) $form->form_code);
+
+            return $code !== '' ? $code : null;
+        }
+
+        $revision = $report->controlledRevision;
+        if ($revision instanceof ControlledFormRevision) {
+            $revision->loadMissing('form');
+            $code = trim((string) ($revision->form?->form_code ?? ''));
+
+            return $code !== '' ? $code : null;
+        }
+
+        return null;
+    }
+
     /**
      * @return array{key: string, label: string, type: string, value: string, time: string|null}
      */
-    private static function present(string $key, string $type, string $label, JobOrder $jobOrder, ?Sample $sample): array
+    private static function present(string $key, string $type, string $label, JobOrder $jobOrder, ?Sample $sample, ?string $formCode): array
     {
         if ($type === 'time' && $sample instanceof Sample) {
             $parsed = BulkSampleRemarks::parse($sample->remarks);
@@ -174,12 +195,16 @@ class ResultSheetFacts
 
         if ($sample instanceof Sample && in_array($key, ['location', 'sample_point'], true)) {
             $parsed = BulkSampleRemarks::parse($sample->remarks);
+            $value = $parsed[$key];
+            if ($key === 'sample_point' && $value === '' && $formCode === 'LSP-7.8-FO5') {
+                $value = 'Faucet';
+            }
 
             return [
                 'key' => $key,
                 'label' => $label,
                 'type' => $type,
-                'value' => $parsed[$key],
+                'value' => $value,
                 'time' => null,
             ];
         }
@@ -194,11 +219,16 @@ class ResultSheetFacts
             default => null,
         };
 
+        $value = self::printedText($stored);
+        if ($key === 'sampling_point' && $value === '' && $formCode === 'LSP-7.8-FO5') {
+            $value = 'Faucet';
+        }
+
         return [
             'key' => $key,
             'label' => $label,
             'type' => $type,
-            'value' => self::printedText($stored),
+            'value' => $value,
             'time' => null,
         ];
     }

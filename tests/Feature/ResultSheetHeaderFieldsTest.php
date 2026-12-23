@@ -613,6 +613,55 @@ class ResultSheetHeaderFieldsTest extends TestCase
         $this->assertSame('Water in sterile bottle (chilled)', $bag1Edited['results.sample_description']);
     }
 
+    public function test_fo5_defaults_sampling_point_and_sample_description_when_blank(): void
+    {
+        $this->seed();
+
+        $package = AnalysisPackage::query()->where('code', 'PKG-DW-BACT')->firstOrFail();
+        $form = ControlledForm::query()->where('form_code', 'LSP-7.8-FO5')->firstOrFail();
+        $revision = $form->activeRevision()->firstOrFail();
+        $revision->setRelation('fields', collect());
+
+        $this->post('/intake/job-orders', [
+            'customer_name' => 'FO5 Default Customer',
+            'customer_email' => 'fo5-defaults@example.com',
+            'classification' => 'Potability',
+            'wastewater_source' => 'Deepwell',
+            'samples' => [
+                [
+                    'sample_code' => 'DW-20',
+                    'description' => '',
+                    'matrix' => 'Liquid',
+                ],
+            ],
+            'package_ids' => [$package->id],
+        ])->assertRedirect();
+
+        $job = JobOrder::query()->with(['samples', 'analyses.analysisType'])->latest('id')->firstOrFail();
+        $this->assertNull($job->sampling_point);
+        $this->assertSame('Deepwell', $job->wastewater_source);
+
+        $sample = $job->samples->firstOrFail();
+        $bag = app(FieldValueResolver::class)->forResult($revision, $job, null, $form, $sample);
+
+        $this->assertSame('Faucet', $bag['results.sampling_point']);
+        $this->assertSame('Deepwell', $bag['results.water_supply']);
+        $this->assertSame('Water in sterile bottle', $bag['results.sample_description']);
+
+        $job->update(['sampling_point' => 'Kitchen tap']);
+        $sample->update(['description' => 'Chilled bottle']);
+        $edited = app(FieldValueResolver::class)->forResult(
+            $revision,
+            $job->fresh(['samples', 'analyses.analysisType']),
+            null,
+            $form,
+            $sample->fresh(),
+        );
+
+        $this->assertSame('Kitchen tap', $edited['results.sampling_point']);
+        $this->assertSame('Chilled bottle', $edited['results.sample_description']);
+    }
+
     public function test_fo4_sample_description_prints_classification(): void
     {
         $this->seed();
@@ -675,7 +724,7 @@ class ResultSheetHeaderFieldsTest extends TestCase
         $codeOnlySample = $codeOnly->samples->firstOrFail();
         $codeOnlyBag = $resolver->forResult($revision, $codeOnly, null, $form, $codeOnlySample);
 
-        $this->assertSame('LEAF-1', $codeOnlyBag['results.sample_description']);
+        $this->assertSame('Water in sterile bottle', $codeOnlyBag['results.sample_description']);
         $this->assertSame('LEAF-1', $codeOnlyBag['sample_description_1']);
 
         $this->post('/intake/job-orders', [

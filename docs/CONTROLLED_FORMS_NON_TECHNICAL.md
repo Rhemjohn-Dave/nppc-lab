@@ -228,9 +228,10 @@ What to do in Admin → Controlled Forms:
    - **Receipt** — when Receiving marks the samples as received
    - **Examination** — when the analyst encodes results
    - **Report** and **Release** — Head signature date after the designated analyst sends the job for review. Blank until signed.
-   - **Water Supply** and **Sampling Point** — both use the job order **sample source** (Local water district, Tank, Faucet, Deepwell). If **Others** is selected, staff must specify the source; that specified text prints on the sheet.
+   - **Water Supply** — the job order **sample source** (Local water district, Tank, Faucet, Deepwell). If **Others** is selected, staff must specify the source; that specified text prints on the sheet.
+   - **Sampling Point** — the saved sampling point, or **Faucet** when that point is blank
    - **Sample Classification** — including **Others** with a required specify line.
-   - **Sample Description** — **Water in sterile bottle** when that Field Data (Potability) option is selected on the RFA (not the RFA sample description text)
+   - **Sample Description** — the saved sample description, or **Water in sterile bottle** when that description is blank
    - **Sample Code (RFA)** — the Sample Code from the Request for Analysis only (not code joined with description)
    - Each test **measured value** on the Results of Analysis cell
    - Each test **result** on the Interpretation Pass/Fail cell (prints Passed or Failed)

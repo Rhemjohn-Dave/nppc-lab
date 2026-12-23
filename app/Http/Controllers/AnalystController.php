@@ -311,7 +311,7 @@ class AnalystController extends Controller
                 );
             }
 
-            $tasks = $tasks->map(function (JobOrderAnalysis $task) use ($user, $qualifiedTypeIds, $reportByTaskId, $editableSampleIds, $canEditClientFacilityByJobId) {
+            $tasks = $tasks->map(function (JobOrderAnalysis $task) use ($user, $qualifiedTypeIds, $reportByTaskId, $editableSampleIds, $canEditClientFacilityByJobId, $reportsByJobId) {
                 $canWork = $this->userCanWorkLine($user, $task, $qualifiedTypeIds);
                 $isMine = $canWork;
 
@@ -424,7 +424,21 @@ class AnalystController extends Controller
                         'received_at' => $task->jobOrder->received_at?->toIso8601String(),
                         'reviewed_at' => $task->jobOrder->reviewed_at?->toIso8601String(),
                         'review_notes' => $task->jobOrder->review_notes,
-                        'samples' => $samples->map(function ($sample, int $index) use ($task, $sampleCount, $editableSampleIds) {
+                        'samples' => $samples->map(function ($sample, int $index) use ($task, $sampleCount, $editableSampleIds, $reportsByJobId) {
+                            $sampleUsesFo5 = collect($reportsByJobId[(int) $task->job_order_id] ?? [])
+                                ->contains(function ($report) use ($sample): bool {
+                                    $code = is_object($report->controlledForm ?? null)
+                                        ? trim((string) ($report->controlledForm->form_code ?? ''))
+                                        : '';
+
+                                    return $code === 'LSP-7.8-FO5'
+                                        && ($report->sampleId === null || (int) $report->sampleId === (int) $sample->id);
+                                });
+                            $sterileBottle = str_contains(
+                                mb_strtolower((string) ($task->jobOrder->field_data ?? '')),
+                                'sterile bottle',
+                            );
+
                             return [
                                 'id' => $sample->id,
                                 'sample_code' => $sample->sample_code,
@@ -439,10 +453,7 @@ class AnalystController extends Controller
                                 'released' => $sample->released_at !== null,
                                 'can_edit_description' => isset($editableSampleIds[(int) $sample->id]),
                                 'description_choices' => $this->sampleDescriptionChoices($sample->description),
-                                'default_description' => str_contains(
-                                    mb_strtolower((string) ($task->jobOrder->field_data ?? '')),
-                                    'sterile bottle',
-                                )
+                                'default_description' => ($sampleUsesFo5 || $sterileBottle)
                                     ? 'Water in sterile bottle'
                                     : null,
                             ];

@@ -58,7 +58,7 @@ return [
                     'key' => 'results.sampling_point',
                     'label' => 'Sampling Point',
                     'type' => 'text',
-                    'hint' => 'Same as job order sample source (e.g. Faucet).',
+                    'hint' => 'FO5 prints the saved sampling point, or “Faucet” when that point is blank. Other sheets use the job order sample source.',
                 ],
                 [
                     'key' => 'results.classification',
@@ -100,7 +100,7 @@ return [
                     'key' => 'results.sample_description',
                     'label' => 'Sample Description',
                     'type' => 'text',
-                    'hint' => 'Prints “Water in sterile bottle” when that Field Data (Potability) option is selected on the RFA. Not the RFA Sample Code/Description.',
+                    'hint' => 'FO5 prints “Water in sterile bottle” when the sample description is blank. A saved sample description prints instead.',
                 ],
                 [
                     'key' => 'results.specimen',

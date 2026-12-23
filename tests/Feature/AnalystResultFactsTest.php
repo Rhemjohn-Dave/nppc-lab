@@ -96,7 +96,7 @@ class AnalystResultFactsTest extends TestCase
         $bag = app(FieldValueResolver::class)->forResult($revision, $job->fresh(['samples', 'analyses']), null, $form);
 
         $this->assertSame('Deep well', $bag['results.water_supply']);
-        $this->assertSame('Deep well', $bag['results.sampling_point']);
+        $this->assertSame('Faucet', $bag['results.sampling_point']);
 
         $this->actingAs($other)
             ->patch("/analyst/job-orders/{$job->id}/result-facts", [
@@ -423,7 +423,7 @@ class AnalystResultFactsTest extends TestCase
                 ));
                 $this->assertTrue($facts->contains(
                     fn (array $fact): bool => $fact['key'] === 'sampling_point'
-                        && $fact['value'] === '',
+                        && $fact['value'] === 'Faucet',
                 ));
 
                 return true;

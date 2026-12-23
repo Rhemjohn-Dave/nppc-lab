@@ -163,7 +163,8 @@ class FieldValueResolver
 
         // FO5 Sample Code must strictly be the sample's sample_code (never fall back to description / sterile-bottle text).
         // FO5 Sample Description uses the sample's saved description (editable by the analyst), or defaults to
-        // "Water in sterile bottle" when the Potability sterile bottle option is checked on the JO.
+        // "Water in sterile bottle" when that description is blank.
+        // FO5 Sampling Point uses the saved point, or defaults to "Faucet" when blank.
         // FO5 prints numeric dates: m/d/Y (g:i a) for datetimes and m/d/Y for date-only fields.
         if (($form?->form_code ?? null) === 'LSP-7.8-FO5') {
             $fo5Sample = $focusSample ?? $jobOrder->samples->first();
@@ -171,11 +172,19 @@ class FieldValueResolver
             $bag['results.sample_code'] = $fo5Code !== '' ? $fo5Code : null;
 
             $fo5Desc = trim((string) ($fo5Sample?->description ?? ''));
-            if ($fo5Desc !== '') {
-                $bag['results.sample_description'] = $fo5Desc;
-            } elseif ($bag['potability_sterile']) {
-                $bag['results.sample_description'] = 'Water in sterile bottle';
+            $bag['results.sample_description'] = $fo5Desc !== ''
+                ? $fo5Desc
+                : 'Water in sterile bottle';
+
+            $fo5SamplingPoint = '';
+            if ($jobOrder->is_receiving_bulk && $fo5Sample !== null) {
+                $fo5SamplingPoint = trim((string) BulkSampleRemarks::parse($fo5Sample->remarks)['sample_point']);
+            } else {
+                $fo5SamplingPoint = trim((string) ($jobOrder->sampling_point ?? ''));
             }
+            $bag['results.sampling_point'] = $fo5SamplingPoint !== ''
+                ? $this->listedOrSpecified($fo5SamplingPoint)
+                : 'Faucet';
 
             $fo5CollectionTime = $jobOrder->sampling_time;
             if ($jobOrder->is_receiving_bulk && $focusSample !== null) {
