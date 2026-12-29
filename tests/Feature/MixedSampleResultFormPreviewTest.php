@@ -8,6 +8,7 @@ use App\Models\ControlledForm;
 use App\Models\JobOrder;
 use App\Models\User;
 use App\Services\AnalysisResultReportResolver;
+use App\Services\JobOrderService;
 use App\Support\OfficialAnalysisCatalog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -273,5 +274,81 @@ class MixedSampleResultFormPreviewTest extends TestCase
         $mismatched = $resolver->pickReport($reports, (int) $waste->id, (int) $fo5->id);
         $this->assertSame((int) $waste->id, (int) $mismatched->sampleId);
         $this->assertSame('LSP-7.8-FO2', $mismatched->controlledForm?->form_code);
+    }
+
+    public function test_partial_wastewater_analyst_still_gets_fo2_lab_conditions_on_mixed_job(): void
+    {
+        $this->seed();
+
+        $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
+        $analyst = User::where('email', 'analyst@nppc.local')->firstOrFail();
+        $dwPackage = AnalysisPackage::query()->where('code', 'PKG-DW-BACT')->firstOrFail();
+        $ammonia = AnalysisType::query()->where('code', 'WW-01')->firstOrFail();
+        $ph = AnalysisType::query()->where('code', 'WW-08')->firstOrFail();
+        $bod = AnalysisType::query()->where('code', 'WW-02')->firstOrFail();
+        $ecoli = AnalysisType::query()->where('code', 'DW-11')->firstOrFail();
+
+        $analyst->analysisTypes()->sync([
+            $ammonia->id,
+            ...$dwPackage->orderedTypeIds(),
+        ]);
+
+        $this->post('/intake/job-orders', [
+            'customer_name' => 'Partial Footer Customer',
+            'customer_email' => 'partial-footer@example.com',
+            'samples' => [
+                [
+                    'classification' => 'Wastewater',
+                    'sample_code' => 'WW-1',
+                    'description' => 'Wastewater',
+                    'matrix' => 'Liquid',
+                    'analysis_type_ids' => [$ammonia->id, $ph->id, $bod->id, $ecoli->id],
+                ],
+                [
+                    'classification' => 'Potability',
+                    'sample_code' => 'DW-1',
+                    'description' => 'Softwater',
+                    'matrix' => 'Liquid',
+                    'package_ids' => [$dwPackage->id],
+                    'analysis_type_ids' => $dwPackage->orderedTypeIds(),
+                ],
+            ],
+        ])->assertRedirect();
+
+        $job = JobOrder::query()->latest('id')->firstOrFail();
+        $this->actingAs($receiving)
+            ->patch("/receiving/{$job->id}/pricing", [
+                'lines' => $job->analyses->map(fn ($line) => [
+                    'id' => $line->id,
+                    'unit_price' => 100,
+                    'quantity' => 1,
+                ])->all(),
+            ])
+            ->assertRedirect();
+        $this->approveJobOrder($job);
+        $this->actingAs($receiving)
+            ->post("/receiving/{$job->id}/receive")
+            ->assertRedirect('/receiving');
+
+        $job->refresh()->load(['samples']);
+        $waste = $job->samples->firstWhere('sample_code', 'WW-1');
+        $this->assertNotNull($waste);
+
+        $fo2 = ControlledForm::query()->where('form_code', 'LSP-7.8-FO2')->firstOrFail();
+
+        $this->actingAs($analyst)
+            ->get('/analyst')
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page->component('analyst/index'));
+
+        $jobRow = collect(app(JobOrderService::class)->consolidationsFor($analyst))
+            ->firstWhere('id', $job->id);
+        $this->assertNotNull($jobRow, 'Mixed job should stay in analyst consolidations.');
+        $wasteRow = collect($jobRow['samples'] ?? [])->firstWhere('id', $waste->id);
+        $this->assertNotNull($wasteRow);
+        $fo2Row = collect($wasteRow['reports'] ?? [])->firstWhere('form_id', $fo2->id);
+        $this->assertNotNull($fo2Row, 'Wastewater FO2 sheet should be available for lab conditions.');
+        $this->assertSame('LSP-7.8-FO2', $fo2Row['footer']['form_code'] ?? null);
+        $this->assertTrue((bool) ($fo2Row['footer']['can_edit'] ?? false));
     }
 }

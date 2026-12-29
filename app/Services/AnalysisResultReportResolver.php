@@ -295,9 +295,30 @@ class AnalysisResultReportResolver
             ->values()
             ->all();
 
-        if ($standaloneTypeIds !== [] && ! in_array(null, $sampleAnalyses->pluck('analysis_type_id')->all(), true)) {
+        if ($standaloneTypeIds !== []) {
             $unique = array_values(array_unique($standaloneTypeIds));
-            if (count($unique) === count($standaloneTypeIds)) {
+            foreach ($this->typesOnlyReportsForSample(
+                $jobOrder,
+                $sample,
+                $user,
+                $withValues,
+                $controlNumber,
+                $sampleAnalyses,
+                $unique,
+            ) as $report) {
+                $reports[] = $report;
+            }
+        }
+
+        if ($reports === [] && $packageLinks->isEmpty()) {
+            $unique = $sampleAnalyses
+                ->pluck('analysis_type_id')
+                ->filter()
+                ->map(fn ($id): int => (int) $id)
+                ->unique()
+                ->values()
+                ->all();
+            if ($unique !== []) {
                 foreach ($this->typesOnlyReportsForSample(
                     $jobOrder,
                     $sample,
@@ -308,26 +329,6 @@ class AnalysisResultReportResolver
                     $unique,
                 ) as $report) {
                     $reports[] = $report;
-                }
-            }
-        }
-
-        if ($reports === [] && $packageLinks->isEmpty()) {
-            $typeIds = $sampleAnalyses->pluck('analysis_type_id')->map(fn ($id) => $id === null ? null : (int) $id)->all();
-            if ($typeIds !== [] && ! in_array(null, $typeIds, true)) {
-                $unique = array_values(array_unique(array_map('intval', $typeIds)));
-                if (count($unique) === count($typeIds)) {
-                    foreach ($this->typesOnlyReportsForSample(
-                        $jobOrder,
-                        $sample,
-                        $user,
-                        $withValues,
-                        $controlNumber,
-                        $sampleAnalyses,
-                        $unique,
-                    ) as $report) {
-                        $reports[] = $report;
-                    }
                 }
             }
         }
@@ -584,12 +585,9 @@ class AnalysisResultReportResolver
                 if ($this->typeIsIgnorableSamplePreparation((int) $typeId, $allowed)) {
                     continue;
                 }
-                // HPC / FO4 / other sheets on the same sample must not hide FO2.
-                if (! $this->typeIsWastewaterPhysicoPanel((int) $typeId)) {
-                    continue;
-                }
-
-                return false;
+                // Extra tests on the same sample, including panel types missing
+                // from a production FO2 binding, must not hide the physico sheet.
+                continue;
             }
 
             return $matched > 0;

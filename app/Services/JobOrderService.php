@@ -2602,7 +2602,11 @@ class JobOrderService
                     return true;
                 }
 
-                if ($user->hasRole('admin')) {
+                if ($user->hasRole('admin') || $user->hasRole('head_analysis')) {
+                    return true;
+                }
+
+                if ($this->userCanEncodeAnyLine($job, $user)) {
                     return true;
                 }
 
@@ -2633,19 +2637,21 @@ class JobOrderService
 
                 $accessibleReports = $reports
                     ->filter(fn (AnalysisResultReport $report) => (int) ($report->sampleId ?? 0) === (int) $sample->id)
-                    ->filter(fn (AnalysisResultReport $report) => $user->hasRole('admin')
-                        || $this->reports->userCanAccessCombined($report->analyses, $user, $job))
+                    ->filter(fn (AnalysisResultReport $report) => $this->userCanEncodeReport($report, $user, $job))
                     ->values();
 
-                $reportRows = $accessibleReports->map(function (AnalysisResultReport $report) use ($job, $sample, $submittedFormIds, $released) {
+                $reportRows = $accessibleReports->map(function (AnalysisResultReport $report) use ($job, $sample, $submittedFormIds, $released, $user) {
+                    $combinedAccess = $user->hasRole('admin')
+                        || $user->hasRole('head_analysis')
+                        || $this->reports->userCanAccessCombined($report->analyses, $user, $job);
                     $formId = (int) ($report->controlledForm?->id ?? 0);
                     $formSubmitted = $formId > 0 && in_array($formId, $submittedFormIds, true);
                     $incomplete = $report->analyses->reject(
                         fn (JobOrderAnalysis $line) => $this->lineHasResult($line),
                     );
                     $sheetComplete = $report->analyses->isNotEmpty() && $incomplete->isEmpty();
-                    $canPreview = $report->canPreview() || $sheetComplete;
-                    $canSubmit = ! $released && ! $formSubmitted && $sheetComplete && $formId > 0;
+                    $canPreview = $combinedAccess && ($report->canPreview() || $sheetComplete);
+                    $canSubmit = $combinedAccess && ! $released && ! $formSubmitted && $sheetComplete && $formId > 0;
                     $query = http_build_query(array_filter([
                         'sample_id' => $sample->id,
                         'form_id' => $formId > 0 ? $formId : null,
@@ -2804,6 +2810,57 @@ class JobOrderService
         );
     }
 
+    private function userCanEncodeAnyLine(JobOrder $job, User $user): bool
+    {
+        $job->loadMissing('analyses');
+        $qualifiedTypeIds = $user->analysisTypes()
+            ->pluck('analysis_types.id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        return $job->analyses->contains(function (JobOrderAnalysis $line) use ($user, $qualifiedTypeIds) {
+            if ((int) $line->assigned_to === (int) $user->id) {
+                return true;
+            }
+
+            return $line->analysis_type_id
+                && in_array((int) $line->analysis_type_id, $qualifiedTypeIds, true);
+        });
+    }
+
+    private function userCanEncodeReport(AnalysisResultReport $report, User $user, JobOrder $job): bool
+    {
+        if ($user->hasRole('admin') || $user->hasRole('head_analysis')) {
+            return true;
+        }
+
+        if ($this->reports->userCanAccessCombined($report->analyses, $user, $job)) {
+            return true;
+        }
+
+        return $this->userCanEncodeAnyLineOnAnalyses($report->analyses, $user);
+    }
+
+    /**
+     * @param  Collection<int, JobOrderAnalysis>  $analyses
+     */
+    private function userCanEncodeAnyLineOnAnalyses(Collection $analyses, User $user): bool
+    {
+        $qualifiedTypeIds = $user->analysisTypes()
+            ->pluck('analysis_types.id')
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+
+        return $analyses->contains(function (JobOrderAnalysis $line) use ($user, $qualifiedTypeIds) {
+            if ((int) $line->assigned_to === (int) $user->id) {
+                return true;
+            }
+
+            return $line->analysis_type_id
+                && in_array((int) $line->analysis_type_id, $qualifiedTypeIds, true);
+        });
+    }
+
     /**
      * Prefer a previewable sheet the user can access on mixed FO2+FO4 job orders.
      */
@@ -2823,6 +2880,7 @@ class JobOrderService
             }
 
             return $user->hasRole('admin')
+                || $user->hasRole('head_analysis')
                 || $this->reports->userCanAccessCombined($report->analyses, $user, $job);
         });
 
