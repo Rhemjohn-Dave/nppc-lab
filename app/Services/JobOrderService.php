@@ -2587,15 +2587,33 @@ class JobOrderService
     }
 
     /**
+     * @param  list<int>  $includeJobIds  Jobs currently on the analyst queue / open workbench.
      * @return list<array<string, mixed>>
      */
-    public function consolidationsFor(User $user): array
+    public function consolidationsFor(User $user, array $includeJobIds = []): array
     {
-        $jobs = JobOrder::query()
+        $includeJobIds = array_values(array_unique(array_filter(
+            array_map('intval', $includeJobIds),
+            fn (int $id): bool => $id > 0,
+        )));
+
+        $latestIds = JobOrder::query()
             ->where('status', JobOrderStatus::InAnalysis)
-            ->with(['analyses.assignee', 'analyses.analysisType', 'packages.signatory', 'samples'])
             ->latest('id')
             ->limit(40)
+            ->pluck('id');
+
+        $jobIds = $latestIds
+            ->merge($includeJobIds)
+            ->map(fn ($id): int => (int) $id)
+            ->unique()
+            ->values();
+
+        $jobs = JobOrder::query()
+            ->where('status', JobOrderStatus::InAnalysis)
+            ->whereIn('id', $jobIds->all() !== [] ? $jobIds->all() : [0])
+            ->with(['analyses.assignee', 'analyses.analysisType', 'packages.signatory', 'samples'])
+            ->latest('id')
             ->get()
             ->filter(function (JobOrder $job) use ($user) {
                 if ($this->userCanSubmitForReview($job, $user)) {

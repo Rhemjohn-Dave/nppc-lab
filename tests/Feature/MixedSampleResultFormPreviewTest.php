@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\JobOrderStatus;
 use App\Models\AnalysisPackage;
 use App\Models\AnalysisType;
 use App\Models\ControlledForm;
@@ -350,5 +351,158 @@ class MixedSampleResultFormPreviewTest extends TestCase
         $this->assertNotNull($fo2Row, 'Wastewater FO2 sheet should be available for lab conditions.');
         $this->assertSame('LSP-7.8-FO2', $fo2Row['footer']['form_code'] ?? null);
         $this->assertTrue((bool) ($fo2Row['footer']['can_edit'] ?? false));
+
+        $fo2 = ControlledForm::query()->where('form_code', 'LSP-7.8-FO2')->firstOrFail();
+        $this->actingAs($analyst)
+            ->putJson("/analyst/job-orders/{$job->id}/result-footer", [
+                'sample_id' => $waste->id,
+                'form_id' => $fo2->id,
+                'temperature_c' => '23.5',
+                'humidity_pct' => '55',
+                'test_report_no' => '1001',
+            ])
+            ->assertOk();
+    }
+
+    public function test_stale_fo2_type_bindings_still_resolve_wastewater_lab_conditions(): void
+    {
+        $this->seed();
+
+        $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
+        $admin = User::where('email', 'admin@nppc.local')->firstOrFail();
+        $dwPackage = AnalysisPackage::query()->where('code', 'PKG-DW-BACT')->firstOrFail();
+        $ammonia = AnalysisType::query()->where('code', 'WW-01')->firstOrFail();
+        $fo2 = ControlledForm::query()->where('form_code', 'LSP-7.8-FO2')->firstOrFail();
+        $fo2->analysisTypes()->detach();
+
+        $this->post('/intake/job-orders', [
+            'customer_name' => 'Stale FO2 Binding Customer',
+            'customer_email' => 'stale-fo2@example.com',
+            'samples' => [
+                [
+                    'classification' => 'Wastewater',
+                    'sample_code' => 'WW-1',
+                    'description' => 'Wastewater',
+                    'matrix' => 'Liquid',
+                    'analysis_type_ids' => [$ammonia->id],
+                ],
+                [
+                    'classification' => 'Potability',
+                    'sample_code' => 'DW-1',
+                    'description' => 'Softwater',
+                    'matrix' => 'Liquid',
+                    'package_ids' => [$dwPackage->id],
+                    'analysis_type_ids' => $dwPackage->orderedTypeIds(),
+                ],
+            ],
+        ])->assertRedirect();
+
+        $job = JobOrder::query()->latest('id')->firstOrFail();
+        $this->actingAs($receiving)
+            ->patch("/receiving/{$job->id}/pricing", [
+                'lines' => $job->analyses->map(fn ($line) => [
+                    'id' => $line->id,
+                    'unit_price' => 100,
+                    'quantity' => 1,
+                ])->all(),
+            ])
+            ->assertRedirect();
+        $this->approveJobOrder($job);
+        $this->actingAs($receiving)
+            ->post("/receiving/{$job->id}/receive")
+            ->assertRedirect('/receiving');
+
+        $job->refresh()->load(['samples']);
+        $waste = $job->samples->firstWhere('sample_code', 'WW-1');
+        $this->assertNotNull($waste);
+
+        $reports = app(AnalysisResultReportResolver::class)
+            ->reportsForJobOrder($job->fresh(['samples', 'analyses.analysisType', 'packageLinks.analysisPackage', 'packages']), $admin, withValues: false);
+        $this->assertSame(
+            'LSP-7.8-FO2',
+            $reports->first(fn ($report) => (int) $report->sampleId === (int) $waste->id)?->controlledForm?->form_code,
+        );
+
+        $this->actingAs($admin)
+            ->get('/analyst?q='.$job->reference_no)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('analyst/index')
+                ->where('tasks', function ($tasks) use ($waste): bool {
+                    return collect($tasks)->contains(
+                        fn ($task) => (int) ($task['sample_id'] ?? 0) === (int) $waste->id
+                            && ($task['report']['footer']['form_code'] ?? null) === 'LSP-7.8-FO2'
+                            && (bool) ($task['report']['footer']['can_edit'] ?? false),
+                    );
+                }));
+    }
+
+    public function test_queue_job_outside_latest_forty_still_gets_lab_conditions(): void
+    {
+        $this->seed();
+
+        $receiving = User::where('email', 'receiving@nppc.local')->firstOrFail();
+        $admin = User::where('email', 'admin@nppc.local')->firstOrFail();
+        $ammonia = AnalysisType::query()->where('code', 'WW-01')->firstOrFail();
+
+        $this->post('/intake/job-orders', [
+            'customer_name' => 'Older Queue Customer',
+            'customer_email' => 'older-queue@example.com',
+            'samples' => [
+                [
+                    'classification' => 'Wastewater',
+                    'sample_code' => 'WW-OLD',
+                    'description' => 'Wastewater',
+                    'matrix' => 'Liquid',
+                    'analysis_type_ids' => [$ammonia->id],
+                ],
+            ],
+        ])->assertRedirect();
+
+        $job = JobOrder::query()->latest('id')->firstOrFail();
+        $this->actingAs($receiving)
+            ->patch("/receiving/{$job->id}/pricing", [
+                'lines' => $job->analyses->map(fn ($line) => [
+                    'id' => $line->id,
+                    'unit_price' => 100,
+                    'quantity' => 1,
+                ])->all(),
+            ])
+            ->assertRedirect();
+        $this->approveJobOrder($job);
+        $this->actingAs($receiving)
+            ->post("/receiving/{$job->id}/receive")
+            ->assertRedirect('/receiving');
+
+        for ($i = 1; $i <= 40; $i++) {
+            JobOrder::query()->create([
+                'reference_no' => '26-F'.$i,
+                'customer_name' => 'Filler Job '.$i,
+                'status' => JobOrderStatus::InAnalysis,
+            ]);
+        }
+
+        $this->assertNull(
+            collect(app(JobOrderService::class)->consolidationsFor($admin))->firstWhere('id', $job->id),
+            'Without the open queue job IDs, a job behind 40 newer in-analysis rows is omitted.',
+        );
+
+        $this->actingAs($admin)
+            ->get('/analyst?q='.$job->reference_no)
+            ->assertOk()
+            ->assertInertia(fn ($page) => $page
+                ->component('analyst/index')
+                ->where('consolidations', function ($consolidations) use ($job): bool {
+                    $row = collect($consolidations)->firstWhere('id', $job->id);
+
+                    return is_array($row)
+                        && (bool) data_get($row, 'samples.0.reports.0.footer.can_edit');
+                })
+                ->where('tasks', function ($tasks) use ($job): bool {
+                    return collect($tasks)->contains(
+                        fn ($task) => (int) ($task['job_order']['id'] ?? 0) === (int) $job->id
+                            && (bool) ($task['report']['footer']['can_edit'] ?? false),
+                    );
+                }));
     }
 }

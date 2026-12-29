@@ -189,6 +189,7 @@ export default function AnalystEncodingStudio({
 
         return (
             reportFooter ??
+            active?.report?.footer ??
             consolidation?.footer ??
             releasedPrint?.footer ??
             null

@@ -21,6 +21,35 @@ export type ResultFact = {
     time: string | null;
 };
 
+export type ResultFooterConfig = {
+    temperature_c?: string;
+    humidity_pct?: string;
+    test_report_no?: string;
+    test_report_prefix?: string;
+    lab_conditions: string;
+    references: string;
+    notes: string;
+    field_data?: string;
+    field_data_temperature?: string;
+    field_data_dissolved_oxygen?: string;
+    field_data_time_of_sampling?: string;
+    field_data_time_of_sampling_from?: string;
+    field_data_time_of_sampling_to?: string;
+    sample_id?: number | null;
+    form_id?: number | null;
+    form_code?: string | null;
+    requires_atmosphere?: boolean;
+    requires_test_report?: boolean;
+    requires_field_data?: boolean;
+    atmosphere_complete?: boolean;
+    test_report_complete?: boolean;
+    field_data_complete?: boolean;
+    show_notes_fields?: boolean;
+    show_field_data?: boolean;
+    save_url?: string | null;
+    can_edit?: boolean;
+};
+
 export type ReportSummary = {
     kind: 'combined' | 'individual' | 'waiting' | 'unavailable';
     title: string;
@@ -32,6 +61,7 @@ export type ReportSummary = {
     control_number?: string | null;
     /** Assays on this result sheet still needing completion. */
     missing?: string[];
+    footer?: ResultFooterConfig | null;
 };
 
 export type AnalystTask = {
@@ -117,35 +147,6 @@ export type ReportDateConfig = {
     form_code?: string | null;
     can_edit?: boolean;
     save_url?: string | null;
-};
-
-export type ResultFooterConfig = {
-    temperature_c?: string;
-    humidity_pct?: string;
-    test_report_no?: string;
-    test_report_prefix?: string;
-    lab_conditions: string;
-    references: string;
-    notes: string;
-    field_data?: string;
-    field_data_temperature?: string;
-    field_data_dissolved_oxygen?: string;
-    field_data_time_of_sampling?: string;
-    field_data_time_of_sampling_from?: string;
-    field_data_time_of_sampling_to?: string;
-    sample_id?: number | null;
-    form_id?: number | null;
-    form_code?: string | null;
-    requires_atmosphere?: boolean;
-    requires_test_report?: boolean;
-    requires_field_data?: boolean;
-    atmosphere_complete?: boolean;
-    test_report_complete?: boolean;
-    field_data_complete?: boolean;
-    show_notes_fields?: boolean;
-    show_field_data?: boolean;
-    save_url?: string | null;
-    can_edit?: boolean;
 };
 
 export type ConsolidationReport = {

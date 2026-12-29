@@ -109,7 +109,7 @@ class AnalystController extends Controller
         $wantsConsolidations = $this->inertiaWants($request, 'consolidations');
         $wantsReleasedPrints = $this->inertiaWants($request, 'releasedPrints');
 
-        $readyToSubmitJobsQuery = ($wantsCounts || ($wantsTasks && $showingReadyToSubmit))
+        $readyToSubmitJobsQuery = ($wantsCounts || (($wantsTasks || $wantsConsolidations) && $showingReadyToSubmit))
             ? $this->readyToSubmitJobsQuery($user, $isAdmin, $dayRange, $search)
             : null;
 
@@ -157,8 +157,9 @@ class AnalystController extends Controller
             'links' => [],
         ];
         $tasks = collect();
+        $pageJobIds = collect();
 
-        if ($wantsTasks) {
+        if ($wantsTasks || $wantsConsolidations) {
             $allowedStatusFilters = [
                 'needs_action',
                 'ready_to_submit',
@@ -238,6 +239,7 @@ class AnalystController extends Controller
 
             $pageJobIds = $jobs->getCollection()->pluck('id');
 
+            if ($wantsTasks) {
             // Only lines this analyst is assigned to (Admin → Assignments), not teammate types.
             $tasksQuery = JobOrderAnalysis::query()
                 ->with(['jobOrder.samples', 'analysisType', 'assignee:id,name'])
@@ -394,6 +396,11 @@ class AnalystController extends Controller
                             ? $resolvedReport->summary()
                             : null,
                         $task->jobOrder,
+                        $this->taskFooterPayload(
+                            $resolvedReport instanceof AnalysisResultReport ? $resolvedReport : null,
+                            $task->jobOrder,
+                            $sample,
+                        ),
                     ),
                     'result_facts' => $resolvedReport instanceof AnalysisResultReport
                         ? ResultSheetFacts::forReport($resolvedReport)
@@ -461,12 +468,21 @@ class AnalystController extends Controller
                     ],
                 ];
             });
+            }
+        }
+
+        $consolidationJobIds = $pageJobIds
+            ->map(fn ($id): int => (int) $id)
+            ->all();
+        $focusJobId = $request->integer('job');
+        if ($focusJobId > 0) {
+            $consolidationJobIds[] = $focusJobId;
         }
 
         return Inertia::render('analyst/index', [
             'tasks' => $tasks,
             'consolidations' => $wantsConsolidations
-                ? $this->jobOrders->consolidationsFor($user)
+                ? $this->jobOrders->consolidationsFor($user, $consolidationJobIds)
                 : [],
             'releasedPrints' => $wantsReleasedPrints
                 ? $this->jobOrders->releasedResultPrintsFor($user)
@@ -1111,18 +1127,39 @@ class AnalystController extends Controller
         if ($formId || $sampleId) {
             $resolved = $this->reports->pickReport($allReports, $sampleId, $formId);
         } else {
+            $qualifiedTypeIds = $user->hasRole('admin')
+                ? []
+                : $user->analysisTypes()
+                    ->pluck('analysis_types.id')
+                    ->map(fn ($id) => (int) $id)
+                    ->all();
             $resolved = $allReports->first(
                 fn (AnalysisResultReport $report) => ResultFooter::formSupportsFooter($report->controlledForm)
                     && (
                         $user->hasRole('admin')
+                        || $user->hasRole('head_analysis')
                         || $this->reports->userCanAccessCombined($report->analyses, $user, $jobOrder)
+                        || $report->analyses->contains(
+                            fn (JobOrderAnalysis $line) => $this->userCanWorkLine($user, $line, $qualifiedTypeIds),
+                        )
                     ),
             ) ?? $this->reports->forJobOrder($jobOrder, $user);
         }
 
+        $qualifiedTypeIds = $user->hasRole('admin')
+            ? []
+            : $user->analysisTypes()
+                ->pluck('analysis_types.id')
+                ->map(fn ($id) => (int) $id)
+                ->all();
+        $canEncodeSheet = $resolved->analyses->contains(
+            fn (JobOrderAnalysis $line) => $this->userCanWorkLine($user, $line, $qualifiedTypeIds),
+        );
         abort_unless(
             $this->reports->userCanAccessCombined($resolved->analyses, $user, $jobOrder)
-            || $user->hasRole('admin'),
+            || $user->hasRole('admin')
+            || $user->hasRole('head_analysis')
+            || $canEncodeSheet,
             403,
         );
 
@@ -1481,7 +1518,11 @@ class AnalystController extends Controller
         return $query;
     }
 
-    private function taskReportSummary(?array $jobSummary, JobOrder $jobOrder): array
+    /**
+     * @param  array<string, mixed>|null  $footer
+     * @return array<string, mixed>
+     */
+    private function taskReportSummary(?array $jobSummary, JobOrder $jobOrder, ?array $footer = null): array
     {
         if ($jobSummary && $jobSummary['kind'] !== AnalysisResultReport::KIND_INDIVIDUAL) {
             return [
@@ -1491,6 +1532,7 @@ class AnalystController extends Controller
                     'strval',
                     is_array($jobSummary['missing'] ?? null) ? $jobSummary['missing'] : [],
                 )),
+                'footer' => $footer,
             ];
         }
 
@@ -1503,7 +1545,26 @@ class AnalystController extends Controller
             'can_preview' => true,
             'can_print' => $jobOrder->reviewed_at !== null,
             'missing' => [],
+            'footer' => $footer,
         ];
+    }
+
+    /**
+     * @return array<string, mixed>|null
+     */
+    private function taskFooterPayload(?AnalysisResultReport $report, JobOrder $jobOrder, mixed $sample): ?array
+    {
+        $form = $report?->controlledForm;
+        if ($form === null || ! ResultFooter::formSupportsFooter($form) || ! $sample instanceof Sample) {
+            return null;
+        }
+
+        return ResultFooter::manifestPayload(
+            $jobOrder,
+            $form,
+            "/analyst/job-orders/{$jobOrder->id}/result-footer",
+            $sample,
+        );
     }
 
     private function assertCanViewAnalysis(?User $user, JobOrderAnalysis $analysis): void

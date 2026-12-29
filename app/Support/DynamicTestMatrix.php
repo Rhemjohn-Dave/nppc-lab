@@ -405,7 +405,18 @@ class DynamicTestMatrix
             fn (JobOrderAnalysis $line): int => (int) $line->analysis_type_id,
         );
 
-        return collect($form->orderedTypeIds())
+        $typeIds = $form->orderedTypeIds();
+        if (in_array((string) $form->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true)) {
+            $panelIds = $jobOrder->analyses
+                ->filter(fn (JobOrderAnalysis $line): bool => OfficialAnalysisCatalog::isWastewaterPhysicoPanelCode(
+                    $line->analysisType?->code,
+                ))
+                ->map(fn (JobOrderAnalysis $line): int => (int) $line->analysis_type_id)
+                ->all();
+            $typeIds = array_values(array_unique([...$typeIds, ...$panelIds]));
+        }
+
+        return collect($typeIds)
             ->map(fn (int $typeId) => $byType->get($typeId))
             ->filter(fn ($line): bool => $line instanceof JobOrderAnalysis && ! $line->isSamplePreparation())
             ->values();

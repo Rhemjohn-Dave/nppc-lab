@@ -1462,7 +1462,13 @@ export default function AnalystIndex({
                     Number(report.form_id) === Number(resolvedFormId),
             )?.footer ??
             readySample?.reports?.find((report) => report.footer)?.footer ??
-            consolidation?.footer;
+            consolidation?.footer ??
+            tasks.find(
+                (task) =>
+                    Number(task.job_order.id) === Number(jobId) &&
+                    (resolvedSampleId == null ||
+                        Number(task.sample_id) === Number(resolvedSampleId)),
+            )?.report?.footer;
         if (
             sheetFooter?.requires_atmosphere &&
             !sheetFooter.atmosphere_complete
@@ -1725,8 +1731,19 @@ export default function AnalystIndex({
             sample?.reports?.find((report) => report.footer)?.footer ??
             null;
 
+        const taskFooter =
+            tasks.find(
+                (task) =>
+                    Number(task.job_order.id) === Number(footerJobId) &&
+                    (footerSampleId == null ||
+                        Number(task.sample_id) === Number(footerSampleId)) &&
+                    (footerFormId == null ||
+                        Number(task.report?.form_id) === Number(footerFormId)),
+            )?.report?.footer ?? null;
+
         const base =
             reportFooter ??
+            taskFooter ??
             consolidation?.footer ??
             released?.footer ??
             null;
@@ -1745,6 +1762,7 @@ export default function AnalystIndex({
         footerFormId,
         consolidationsById,
         releasedById,
+        tasks,
     ]);
 
     function openEditSignatories(jobId: number) {

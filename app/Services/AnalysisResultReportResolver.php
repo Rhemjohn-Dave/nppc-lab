@@ -571,7 +571,7 @@ class AnalysisResultReportResolver
             if (! DynamicTestMatrix::revisionUsesMatrix($revision)) {
                 return false;
             }
-            $allowed = array_fill_keys($form->orderedTypeIds(), true);
+            $allowed = $this->wastewaterPhysicoAllowedTypeIds($form);
             if ($allowed === []) {
                 return false;
             }
@@ -778,7 +778,9 @@ class AnalysisResultReportResolver
             $formTypeIds = $form->analysisPackage->orderedTypeIds();
         }
 
-        $allowed = array_fill_keys($formTypeIds, true);
+        $allowed = $this->formIsWastewaterPhysicoFamily($form)
+            ? $this->wastewaterPhysicoAllowedTypeIds($form)
+            : array_fill_keys($formTypeIds, true);
         $covered = [];
         foreach ($candidateTypeIds as $typeId) {
             $typeId = (int) $typeId;
@@ -793,6 +795,28 @@ class AnalysisResultReportResolver
     private function typeIsWastewaterPhysicoPanel(int $typeId): bool
     {
         return isset($this->wastewaterPhysicoTypeIdMap()[$typeId]);
+    }
+
+    private function formIsWastewaterPhysicoFamily(ControlledForm $form): bool
+    {
+        return in_array((string) $form->form_code, ['LSP-7.8-FO2', 'LSP-7.8-FO2R', 'LSP-7.8-FO2A', 'LSP-7.8-FO2B'], true);
+    }
+
+    /**
+     * FO2 family sheets stay bound when production catalog IDs drift from the
+     * form's stored type pivot. Catalog wastewater physico codes still belong
+     * on those sheets.
+     *
+     * @return array<int, true>
+     */
+    private function wastewaterPhysicoAllowedTypeIds(ControlledForm $form): array
+    {
+        $allowed = array_fill_keys($form->orderedTypeIds(), true);
+        foreach (array_keys($this->wastewaterPhysicoTypeIdMap()) as $typeId) {
+            $allowed[(int) $typeId] = true;
+        }
+
+        return $allowed;
     }
 
     /**
