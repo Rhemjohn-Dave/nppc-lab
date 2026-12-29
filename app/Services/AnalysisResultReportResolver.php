@@ -27,6 +27,9 @@ class AnalysisResultReportResolver
     /** @var array<int, true>|null */
     private ?array $samplePreparationTypeIds = null;
 
+    /** @var array<int, true>|null */
+    private ?array $wastewaterPhysicoTypeIds = null;
+
     /**
      * Request-local memo of reportsForJobOrder results.
      *
@@ -65,7 +68,10 @@ class AnalysisResultReportResolver
         $sampleMatch = $reports->first(
             fn (AnalysisResultReport $report) => $report->sampleId !== null
                 && (int) $report->sampleId === (int) $analysis->sample_id
-                && $report->controlledForm,
+                && $report->controlledForm
+                && $report->analyses->contains(
+                    fn (JobOrderAnalysis $line) => (int) $line->analysis_type_id === (int) $analysis->analysis_type_id,
+                ),
         );
 
         if ($sampleMatch instanceof AnalysisResultReport) {
@@ -180,6 +186,30 @@ class AnalysisResultReportResolver
             if ($matched instanceof AnalysisResultReport) {
                 return $matched;
             }
+
+            // Stay on the requested sample. Falling back to the first JO sheet
+            // made a wastewater preview open the drinking-water FO5 form.
+            if ($sampleId) {
+                $sampleMatch = $reports->first(
+                    fn (AnalysisResultReport $report) => (int) $report->sampleId === $sampleId,
+                );
+                if ($sampleMatch instanceof AnalysisResultReport) {
+                    return $sampleMatch;
+                }
+
+                $jobOrder = $reports->first()?->jobOrder;
+
+                return new AnalysisResultReport(
+                    kind: AnalysisResultReport::KIND_UNAVAILABLE,
+                    filename: 'result.pdf',
+                    title: 'Analysis result',
+                    message: 'No result report is available for this sample.',
+                    jobOrder: $jobOrder instanceof JobOrder ? $jobOrder : new JobOrder,
+                    analyses: collect(),
+                    values: [],
+                    sampleId: $sampleId,
+                );
+            }
         }
 
         $first = $reports->first();
@@ -268,19 +298,16 @@ class AnalysisResultReportResolver
         if ($standaloneTypeIds !== [] && ! in_array(null, $sampleAnalyses->pluck('analysis_type_id')->all(), true)) {
             $unique = array_values(array_unique($standaloneTypeIds));
             if (count($unique) === count($standaloneTypeIds)) {
-                $form = $this->resolveTypesOnlyResultForm($jobOrder, $unique, $sample);
-                if ($form) {
-                    $reports[] = $this->fromControlledForm(
-                        $jobOrder,
-                        $user,
-                        $form,
-                        $withValues,
-                        $sample,
-                        $controlNumber,
-                        $sampleAnalyses->filter(
-                            fn (JobOrderAnalysis $line) => in_array((int) $line->analysis_type_id, $unique, true),
-                        )->values(),
-                    );
+                foreach ($this->typesOnlyReportsForSample(
+                    $jobOrder,
+                    $sample,
+                    $user,
+                    $withValues,
+                    $controlNumber,
+                    $sampleAnalyses,
+                    $unique,
+                ) as $report) {
+                    $reports[] = $report;
                 }
             }
         }
@@ -290,17 +317,16 @@ class AnalysisResultReportResolver
             if ($typeIds !== [] && ! in_array(null, $typeIds, true)) {
                 $unique = array_values(array_unique(array_map('intval', $typeIds)));
                 if (count($unique) === count($typeIds)) {
-                    $form = $this->resolveTypesOnlyResultForm($jobOrder, $unique, $sample);
-                    if ($form) {
-                        $reports[] = $this->fromControlledForm(
-                            $jobOrder,
-                            $user,
-                            $form,
-                            $withValues,
-                            $sample,
-                            $controlNumber,
-                            $sampleAnalyses,
-                        );
+                    foreach ($this->typesOnlyReportsForSample(
+                        $jobOrder,
+                        $sample,
+                        $user,
+                        $withValues,
+                        $controlNumber,
+                        $sampleAnalyses,
+                        $unique,
+                    ) as $report) {
+                        $reports[] = $report;
                     }
                 }
             }
@@ -558,6 +584,10 @@ class AnalysisResultReportResolver
                 if ($this->typeIsIgnorableSamplePreparation((int) $typeId, $allowed)) {
                     continue;
                 }
+                // HPC / FO4 / other sheets on the same sample must not hide FO2.
+                if (! $this->typeIsWastewaterPhysicoPanel((int) $typeId)) {
+                    continue;
+                }
 
                 return false;
             }
@@ -674,6 +704,115 @@ class AnalysisResultReportResolver
         }
 
         return null;
+    }
+
+    /**
+     * Resolve one or more types-only sheets for a sample.
+     * FO2 can share a sample with leftover tests such as HPC; those leftovers
+     * must not prevent the wastewater physico sheet from binding.
+     *
+     * @param  Collection<int, JobOrderAnalysis>  $sampleAnalyses
+     * @param  list<int>  $typeIds
+     * @return list<AnalysisResultReport>
+     */
+    private function typesOnlyReportsForSample(
+        JobOrder $jobOrder,
+        Sample $sample,
+        User $user,
+        bool $withValues,
+        string $controlNumber,
+        Collection $sampleAnalyses,
+        array $typeIds,
+    ): array {
+        $remaining = array_values(array_unique(array_map('intval', $typeIds)));
+        $reports = [];
+        $guard = 0;
+
+        while ($remaining !== [] && $guard < 8) {
+            $guard++;
+            $form = $this->resolveTypesOnlyResultForm($jobOrder, $remaining, $sample);
+            $covered = [];
+
+            if ($form) {
+                $covered = $this->typeIdsCoveredByForm($form, $remaining);
+            } else {
+                $physicoIds = array_values(array_filter(
+                    $remaining,
+                    fn (int $typeId): bool => $this->typeIsWastewaterPhysicoPanel($typeId),
+                ));
+                if ($physicoIds !== [] && count($physicoIds) < count($remaining)) {
+                    $form = $this->resolveTypesOnlyResultForm($jobOrder, $physicoIds, $sample);
+                    $covered = $form ? $physicoIds : [];
+                }
+            }
+
+            if (! $form || $covered === []) {
+                break;
+            }
+
+            $reports[] = $this->fromControlledForm(
+                $jobOrder,
+                $user,
+                $form,
+                $withValues,
+                $sample,
+                $controlNumber,
+                $sampleAnalyses->filter(
+                    fn (JobOrderAnalysis $line) => in_array((int) $line->analysis_type_id, $covered, true),
+                )->values(),
+            );
+
+            $remaining = array_values(array_diff($remaining, $covered));
+        }
+
+        return $reports;
+    }
+
+    /**
+     * @param  list<int>  $candidateTypeIds
+     * @return list<int>
+     */
+    private function typeIdsCoveredByForm(ControlledForm $form, array $candidateTypeIds): array
+    {
+        $form->loadMissing('analysisPackage');
+        $formTypeIds = $form->orderedTypeIds();
+        if ($formTypeIds === [] && $form->analysisPackage) {
+            $formTypeIds = $form->analysisPackage->orderedTypeIds();
+        }
+
+        $allowed = array_fill_keys($formTypeIds, true);
+        $covered = [];
+        foreach ($candidateTypeIds as $typeId) {
+            $typeId = (int) $typeId;
+            if (isset($allowed[$typeId]) || $this->typeIsIgnorableSamplePreparation($typeId, $allowed)) {
+                $covered[] = $typeId;
+            }
+        }
+
+        return $covered !== [] ? $covered : array_values(array_intersect($candidateTypeIds, $formTypeIds));
+    }
+
+    private function typeIsWastewaterPhysicoPanel(int $typeId): bool
+    {
+        return isset($this->wastewaterPhysicoTypeIdMap()[$typeId]);
+    }
+
+    /**
+     * @return array<int, true>
+     */
+    private function wastewaterPhysicoTypeIdMap(): array
+    {
+        if ($this->wastewaterPhysicoTypeIds !== null) {
+            return $this->wastewaterPhysicoTypeIds;
+        }
+
+        $this->wastewaterPhysicoTypeIds = AnalysisType::query()
+            ->whereIn('code', OfficialAnalysisCatalog::wastewaterPhysicoPanelTypeCodes())
+            ->pluck('id')
+            ->mapWithKeys(fn ($id): array => [(int) $id => true])
+            ->all();
+
+        return $this->wastewaterPhysicoTypeIds;
     }
 
     /**
